@@ -1,0 +1,281 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  // Same as DATABASE_URL for local Postgres. For Supabase: pooled URL here, direct (5432) below — required for migrate/db push.
+  directUrl = env("DIRECT_URL")
+}
+
+// ─── Enums ────────────────────────────────────────────────────────────────────
+
+enum Role {
+  SUPER_ADMIN
+  HR_ADMIN
+  EMPLOYEE
+}
+
+enum EmployeeStatus {
+  ACTIVE
+  INACTIVE
+  ON_LEAVE
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  HALF_DAY
+}
+
+enum PayrollStatus {
+  PENDING
+  PROCESSED
+  FAILED
+}
+
+enum LeaveType {
+  ANNUAL_LEAVE
+  SICK_LEAVE
+  PERSONAL_LEAVE
+  MATERNITY_PATERNITY
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum DocCategory {
+  CONTRACTS
+  TAX_FORMS
+  IDENTITY
+  LEGAL
+  REVIEWS
+  POLICIES
+}
+
+enum OrgPlan {
+  FREE
+  PRO
+  ENTERPRISE
+}
+
+// ─── Organization (Tenant) ────────────────────────────────────────────────────
+
+model Organization {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  industry  String?
+  plan      OrgPlan  @default(FREE)
+  logoUrl   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users         User[]
+  employees     Employee[]
+  attendance    AttendanceRecord[]
+  payroll       PayrollRecord[]
+  leaveRequests LeaveRequest[]
+  leaveBalances LeaveBalance[]
+  documents     Document[]
+  auditLogs     AuditLog[]
+
+  @@map("organizations")
+}
+
+// ─── User (Auth) ──────────────────────────────────────────────────────────────
+
+model User {
+  id                String   @id @default(cuid())
+  email             String   @unique
+  passwordHash      String
+  name              String
+  role              Role     @default(EMPLOYEE)
+  orgId             String?
+  org               Organization? @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  employeeId        String?  @unique
+  employee          Employee? @relation(fields: [employeeId], references: [id])
+  mustResetPassword Boolean  @default(false)
+  isActive          Boolean  @default(true)
+  lastLoginAt       DateTime?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([orgId])
+  @@index([role])
+  @@map("users")
+}
+
+// ─── Employee ─────────────────────────────────────────────────────────────────
+
+model Employee {
+  id         String         @id @default(cuid())
+  orgId      String
+  org        Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  name       String
+  email      String
+  phone      String?
+  department String
+  role       String
+  location   String?
+  status     EmployeeStatus @default(ACTIVE)
+  joinDate   DateTime       @default(now())
+  avatar     String?
+  salary     Float
+  managerId  String?
+
+  user          User?
+  attendance    AttendanceRecord[]
+  payroll       PayrollRecord[]
+  leaveRequests LeaveRequest[]
+  leaveBalance  LeaveBalance?
+  documents     Document[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([orgId])
+  @@index([orgId, department])
+  @@map("employees")
+}
+
+// ─── Attendance ───────────────────────────────────────────────────────────────
+
+model AttendanceRecord {
+  id         String           @id @default(cuid())
+  orgId      String
+  org        Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  employeeId String
+  employee   Employee         @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  date       DateTime         @default(now()) @db.Date
+  clockIn    DateTime?
+  clockOut   DateTime?
+  hours      Float?
+  status     AttendanceStatus @default(PRESENT)
+  overtime   Float            @default(0)
+  notes      String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([orgId, employeeId, date])
+  @@index([orgId, date])
+  @@map("attendance_records")
+}
+
+// ─── Payroll ──────────────────────────────────────────────────────────────────
+
+model PayrollRecord {
+  id         String        @id @default(cuid())
+  orgId      String
+  org        Organization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  employeeId String
+  employee   Employee      @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  baseSalary Float
+  overtime   Float         @default(0)
+  deductions Float         @default(0)
+  tax        Float         @default(0)
+  netPay     Float
+  status     PayrollStatus @default(PENDING)
+  month      String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([orgId, employeeId, month])
+  @@index([orgId, month])
+  @@map("payroll_records")
+}
+
+// ─── Leave ────────────────────────────────────────────────────────────────────
+
+model LeaveRequest {
+  id         String      @id @default(cuid())
+  orgId      String
+  org        Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  employeeId String
+  employee   Employee    @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  type       LeaveType
+  startDate  DateTime
+  endDate    DateTime
+  days       Int
+  reason     String?
+  status     LeaveStatus @default(PENDING)
+  reviewedBy String?
+  reviewNote String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([orgId, employeeId])
+  @@index([orgId, status])
+  @@map("leave_requests")
+}
+
+model LeaveBalance {
+  id                  String       @id @default(cuid())
+  orgId               String
+  org                 Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  employeeId          String       @unique
+  employee            Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  annualLeaveUsed     Int          @default(0)
+  annualLeaveTotal    Int          @default(20)
+  sickLeaveUsed       Int          @default(0)
+  sickLeaveTotal      Int          @default(10)
+  personalLeaveUsed   Int          @default(0)
+  personalLeaveTotal  Int          @default(5)
+  maternityLeaveUsed  Int          @default(0)
+  maternityLeaveTotal Int          @default(90)
+
+  updatedAt DateTime @updatedAt
+
+  @@index([orgId])
+  @@map("leave_balances")
+}
+
+// ─── Documents ────────────────────────────────────────────────────────────────
+
+model Document {
+  id         String       @id @default(cuid())
+  orgId      String
+  org        Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  employeeId String?
+  employee   Employee?    @relation(fields: [employeeId], references: [id])
+  name       String
+  category   DocCategory
+  size       String?
+  uploadedBy String
+  fileUrl    String?
+  type       String       @default("PDF")
+
+  createdAt DateTime @default(now())
+
+  @@index([orgId, employeeId])
+  @@index([orgId, category])
+  @@map("documents")
+}
+
+// ─── Audit Log ────────────────────────────────────────────────────────────────
+
+model AuditLog {
+  id          String       @id @default(cuid())
+  orgId       String
+  org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  action      String
+  entity      String
+  entityId    String?
+  details     String?
+  performedBy String
+  ipAddress   String?
+
+  createdAt DateTime @default(now())
+
+  @@index([orgId])
+  @@index([orgId, createdAt])
+  @@map("audit_logs")
+}
