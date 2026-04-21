@@ -134,8 +134,11 @@ router.post('/clock-out', requireRole('EMPLOYEE'), async (req, res) => {
     return;
   }
 
-  const hours = (now.getTime() - existing.clockIn!.getTime()) / 3600000;
+  const ms = Math.max(0, now.getTime() - existing.clockIn!.getTime());
+  const hours = ms / 3600000;
   const overtime = Math.max(0, hours - 8);
+  const hoursRounded = Math.round(hours * 100) / 100;
+  const overtimeRounded = Math.round(overtime * 100) / 100;
 
   const record = await prisma.attendanceRecord.update({
     where: {
@@ -143,8 +146,8 @@ router.post('/clock-out', requireRole('EMPLOYEE'), async (req, res) => {
     },
     data: {
       clockOut: now,
-      hours: parseFloat(hours.toFixed(2)),
-      overtime: parseFloat(overtime.toFixed(2)),
+      hours: hoursRounded,
+      overtime: overtimeRounded,
     },
   });
 
@@ -155,7 +158,7 @@ router.post('/clock-out', requireRole('EMPLOYEE'), async (req, res) => {
       action: 'Overtime flagged',
       entity: req.user.email,
       entityId: employeeId,
-      details: `${overtime.toFixed(2)}h overtime logged`,
+      details: `${overtimeRounded.toFixed(2)}h overtime logged`,
       performedBy: 'System',
     });
   }
