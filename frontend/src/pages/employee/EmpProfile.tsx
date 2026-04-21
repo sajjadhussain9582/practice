@@ -1,21 +1,63 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { User, Mail, Phone, MapPin, Briefcase, Building2, Calendar, CreditCard, CheckCircle2 } from 'lucide-react';
 import { PageWrapper, PageHeader } from '../../components/ui';
 import { useAuth } from '../../context/useAuth';
-import { employees } from '../../data/mockData';
+import { employees } from '../../lib/api';
+import { employeeStatusLabel } from '../../lib/employeeAdapters';
+
+type ApiEmployee = {
+  id: string;
+  name: string;
+  email: string;
+  phone: string | null;
+  department: string;
+  role: string;
+  location: string | null;
+  status: string;
+  joinDate: string;
+  avatar: string | null;
+};
 
 export default function EmpProfile() {
-  const { user } = useAuth();
-  const emp = employees.find(e => e.id === user?.employeeId) ?? employees[0];
+  const { user, isAuthenticated } = useAuth();
+  const [emp, setEmp] = useState<ApiEmployee | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!isAuthenticated || user?.role !== 'EMPLOYEE' || !user.employeeId) {
+      setLoading(false);
+      return;
+    }
+    setError(null);
+    try {
+      const data = (await employees.get(user.employeeId)) as ApiEmployee;
+      setEmp(data);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to load profile');
+    } finally {
+      setLoading(false);
+    }
+  }, [isAuthenticated, user?.role, user?.employeeId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   const [bankForm, setBankForm] = useState({
-    accountName: emp.name,
+    accountName: '',
     accountNumber: '•••• •••• 4521',
     bankName: 'Chase Bank',
     routingNumber: '•••• 0123',
   });
   const [editingBank, setEditingBank] = useState(false);
   const [bankSaved, setBankSaved] = useState(false);
+
+  useEffect(() => {
+    if (emp?.name) {
+      setBankForm(p => ({ ...p, accountName: emp.name }));
+    }
+  }, [emp?.name]);
 
   function handleBankSave(e: React.FormEvent) {
     e.preventDefault();
@@ -24,13 +66,55 @@ export default function EmpProfile() {
     setTimeout(() => setBankSaved(false), 3000);
   }
 
+  if (!isAuthenticated || user?.role !== 'EMPLOYEE') {
+    return (
+      <PageWrapper>
+        <PageHeader title="My Profile" subtitle="Sign in as an employee to view your profile." />
+      </PageWrapper>
+    );
+  }
+
+  if (!user.employeeId) {
+    return (
+      <PageWrapper>
+        <PageHeader title="My Profile" subtitle="Your account is not linked to an employee record." />
+      </PageWrapper>
+    );
+  }
+
+  if (loading) {
+    return (
+      <PageWrapper>
+        <PageHeader title="My Profile" subtitle="View your personal and employment information" />
+        <p className="text-slate-500 text-sm">Loading…</p>
+      </PageWrapper>
+    );
+  }
+
+  if (error || !emp) {
+    return (
+      <PageWrapper>
+        <PageHeader title="My Profile" subtitle="View your personal and employment information" />
+        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error ?? 'Not found'}</div>
+      </PageWrapper>
+    );
+  }
+
+  const joinLabel = new Date(emp.joinDate).toLocaleDateString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
+  const avatar = emp.avatar ?? emp.name.slice(0, 2).toUpperCase();
+  const statusUi = employeeStatusLabel(emp.status);
+
   const infoFields = [
     { icon: Mail, label: 'Email', value: emp.email },
-    { icon: Phone, label: 'Phone', value: emp.phone },
-    { icon: MapPin, label: 'Location', value: emp.location },
+    { icon: Phone, label: 'Phone', value: emp.phone ?? '—' },
+    { icon: MapPin, label: 'Location', value: emp.location ?? '—' },
     { icon: Briefcase, label: 'Role', value: emp.role },
     { icon: Building2, label: 'Department', value: emp.department },
-    { icon: Calendar, label: 'Join Date', value: emp.joinDate },
+    { icon: Calendar, label: 'Join Date', value: joinLabel },
   ];
 
   return (
@@ -41,18 +125,18 @@ export default function EmpProfile() {
         <div className="lg:col-span-1">
           <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm text-center">
             <div className="w-20 h-20 rounded-full bg-teal-500/10 border-2 border-teal-400/30 flex items-center justify-center mx-auto mb-4">
-              <span className="text-teal-500 text-2xl font-bold">{emp.avatar}</span>
+              <span className="text-teal-500 text-2xl font-bold">{avatar}</span>
             </div>
             <p className="text-slate-900 text-lg font-bold">{emp.name}</p>
             <p className="text-slate-500 text-sm mt-0.5">{emp.role}</p>
             <p className="text-slate-400 text-xs mt-0.5">{emp.department}</p>
             <div className="mt-4 inline-flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 text-emerald-600 text-xs font-medium px-3 py-1 rounded-full">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-              {emp.status}
+              {statusUi}
             </div>
             <div className="mt-5 pt-4 border-t border-slate-100">
               <p className="text-slate-400 text-xs">Employee ID</p>
-              <p className="text-slate-700 text-sm font-mono font-semibold mt-0.5">{emp.id.toUpperCase()}</p>
+              <p className="text-slate-700 text-sm font-mono font-semibold mt-0.5">{emp.id}</p>
             </div>
           </div>
         </div>
@@ -86,6 +170,7 @@ export default function EmpProfile() {
               </div>
               {!editingBank && (
                 <button
+                  type="button"
                   onClick={() => setEditingBank(true)}
                   className="text-xs text-teal-600 hover:text-teal-700 font-semibold cursor-pointer"
                 >
@@ -97,23 +182,23 @@ export default function EmpProfile() {
             {bankSaved && (
               <div className="mb-3 flex items-center gap-2 bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs px-3 py-2 rounded-lg">
                 <CheckCircle2 size={13} />
-                Bank information updated successfully.
+                Bank details saved locally (not synced to the server).
               </div>
             )}
 
             {editingBank ? (
               <form onSubmit={handleBankSave} className="space-y-3">
                 {[
-                  { label: 'Account Name', key: 'accountName' },
-                  { label: 'Account Number', key: 'accountNumber' },
-                  { label: 'Bank Name', key: 'bankName' },
-                  { label: 'Routing Number', key: 'routingNumber' },
+                  { label: 'Account Name', key: 'accountName' as const },
+                  { label: 'Account Number', key: 'accountNumber' as const },
+                  { label: 'Bank Name', key: 'bankName' as const },
+                  { label: 'Routing Number', key: 'routingNumber' as const },
                 ].map(({ label, key }) => (
                   <div key={key}>
                     <label className="block text-slate-600 text-xs font-medium mb-1">{label}</label>
                     <input
                       type="text"
-                      value={bankForm[key as keyof typeof bankForm]}
+                      value={bankForm[key]}
                       onChange={e => setBankForm(p => ({ ...p, [key]: e.target.value }))}
                       className="w-full px-3 py-2 bg-slate-50 border border-slate-200 text-slate-800 text-sm rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400"
                     />

@@ -1,24 +1,9 @@
-import { createContext, useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { auth as apiAuth } from '../lib/api';
-import type { LoginResponse } from '../lib/api';
 import { getSupabase, isSupabaseConfigured } from '../lib/supabase';
-
-export type AuthUser = LoginResponse['user'];
-
-interface AuthContextType {
-  user: AuthUser | null;
-  session: Session | null;
-  login: (email: string, password: string) => Promise<AuthUser>;
-  selectOrganization: (orgId: string) => Promise<AuthUser>;
-  logout: () => Promise<void>;
-  isAuthenticated: boolean;
-  /** False until first Supabase session check finishes */
-  authReady: boolean;
-}
-
-export const AuthContext = createContext<AuthContextType | null>(null);
+import { AuthContext, type AuthUser } from './authContext';
 
 const USER_CACHE_KEY = 'teamops.auth.user';
 const ACCESS_TOKEN_KEY = 'teamops.auth.access_token';
@@ -81,13 +66,17 @@ function createSession(accessToken: string): Session {
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<Session | null>(null);
+  const [session, setSession] = useState<Session | null>(() => {
+    if (isSupabaseConfigured()) return null;
+    const t = readCachedAccessToken();
+    return t ? createSession(t) : null;
+  });
   const [user, setUser] = useState<AuthUser | null>(() => readCachedUser());
   const [authReady, setAuthReady] = useState(() => !isSupabaseConfigured());
 
   useEffect(() => {
+    // When Supabase is off, `authReady` is already true from initial state — no setState here (avoids sync setState in effect).
     if (!isSupabaseConfigured()) {
-      setAuthReady(true);
       return;
     }
 
@@ -104,8 +93,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     };
 
-    // Wait for the real session state instead of timing out early.
-    sb.auth.getSession()
+    sb.auth
+      .getSession()
       .then(({ data: { session: initialSession } }) => {
         const cachedToken = readCachedAccessToken();
         const nextSession = initialSession ?? (cachedToken ? createSession(cachedToken) : null);
@@ -154,7 +143,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           // Keep the existing user state if refresh hydration is already present.
         }
       }
-      // Also set authReady on any auth state change
       setAuthReadyOnce();
     });
 
@@ -218,5 +206,3 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     </AuthContext.Provider>
   );
 }
-
-export type { AuthContextType };

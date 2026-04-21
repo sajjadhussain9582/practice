@@ -1,6 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import type { ReactNode } from 'react';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider } from './context/AuthProvider';
 import { useAuth } from './context/useAuth';
 import ProtectedRoute from './components/ProtectedRoute';
 import Layout from './components/Layout';
@@ -26,7 +26,7 @@ import EmpPayslips from './pages/employee/EmpPayslips';
 import EmpDocuments from './pages/employee/EmpDocuments';
 import EmpProfile from './pages/employee/EmpProfile';
 import SelectOrganization from './pages/SelectOrganization';
-import type { AuthUser } from './context/AuthContext';
+import type { AuthUser } from './context/authContext';
 
 function isStaffRole(role: AuthUser['role'] | undefined): boolean {
   return role === 'SUPER_ADMIN' || role === 'HR_ADMIN';
