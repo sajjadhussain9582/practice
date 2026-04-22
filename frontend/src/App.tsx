@@ -52,8 +52,6 @@ function AdminGuard({ children }: { children: ReactNode }) {
   if (!session?.access_token) return <Navigate to="/login" replace />;
   if (user?.role === 'EMPLOYEE') return <Navigate to="/employee" replace />;
   
-  // SUPER_ADMINs without an org should be sent to the picker,
-  // but the picker and organizations routes themselves must be allowed to render.
   if (user?.role === 'SUPER_ADMIN' && !user?.orgId && !isOrgSelectionRoute && !isOrganizationsRoute) {
     return <Navigate to="/select-organization" replace />;
   }
