@@ -12,8 +12,8 @@ import { PageWrapper, PageHeader, Badge, Modal } from '../../components/ui';
 import { useAuth } from '../../context/useAuth';
 import { attendance, type AttendanceRecordSummary } from '../../lib/api';
 import {
+  attendanceDisplayDate,
   attendanceStatusLabel,
-  formatShortDate,
   formatTime12h,
   formatWorkedFromClocks,
 } from '../../lib/employeeAdapters';
@@ -533,7 +533,9 @@ export default function EmpAttendance() {
               ) : (
                 history.map(r => (
                   <tr key={r.id} className="hover:bg-slate-50 transition-colors">
-                    <td className="px-5 py-3 text-slate-700 font-medium">{formatShortDate(r.date)}</td>
+                    <td className="px-5 py-3 text-slate-700 font-medium">
+                      {attendanceDisplayDate(r)}
+                    </td>
                     <td className="px-5 py-3 text-slate-600">{formatTime12h(r.clockIn) ?? '—'}</td>
                     <td className="px-5 py-3 text-slate-600">{formatTime12h(r.clockOut) ?? '—'}</td>
                     <td className="px-5 py-3 text-slate-600 text-xs sm:text-sm">

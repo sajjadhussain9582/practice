@@ -352,12 +352,12 @@ export const employees = {
 export const attendance = {
   list: (params?: { date?: string; employeeId?: string }) => {
     const qs = toQueryString(params);
-    return request<AttendanceRecordSummary[]>(`/api/attendance${qs}`);
+    return request<AttendanceRecordSummary[]>(`/api/attendance${qs}`, { cache: 'no-store' });
   },
-  my: () => request<AttendanceRecordSummary[]>('/api/attendance/my'),
-  today: () => request<AttendanceRecordSummary | null>('/api/attendance/today'),
-  clockIn: () => request<AttendanceRecordSummary>('/api/attendance/clock-in', { method: 'POST' }),
-  clockOut: () => request<AttendanceRecordSummary>('/api/attendance/clock-out', { method: 'POST' }),
+  my: () => request<AttendanceRecordSummary[]>('/api/attendance/my', { cache: 'no-store' }),
+  today: () => request<AttendanceRecordSummary | null>('/api/attendance/today', { cache: 'no-store' }),
+  clockIn: () => request<AttendanceRecordSummary>('/api/attendance/clock-in', { method: 'POST', cache: 'no-store' }),
+  clockOut: () => request<AttendanceRecordSummary>('/api/attendance/clock-out', { method: 'POST', cache: 'no-store' }),
 };
 
 // ─── Payroll ──────────────────────────────────────────────────────────────────

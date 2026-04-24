@@ -3,7 +3,15 @@ import { Clock } from 'lucide-react';
 import type { AttendanceRecord } from '../types';
 import { StatCard, Badge, Avatar, PageHeader, PageWrapper } from '../components/ui';
 import { attendance, employees, type AttendanceRecordSummary } from '../lib/api';
-import { attendanceStatusLabel, formatShortDate, formatTime12h, formatWorkedFromClocks, formatYmd } from '../lib/employeeAdapters';
+import {
+  attendanceDisplayDate,
+  attendanceRecordDayKey,
+  attendanceStatusLabel,
+  formatShortDate,
+  formatTime12h,
+  formatWorkedFromClocks,
+  formatYmd,
+} from '../lib/employeeAdapters';
 
 type EmployeeSummary = {
   id: string;
@@ -29,18 +37,24 @@ export default function Attendance() {
   useEffect(() => {
     let cancelled = false;
 
-    async function loadAttendance() {
-      setLoading(true);
+    async function loadAttendance(showLoader = true) {
+      if (showLoader) {
+        setLoading(true);
+      }
       setError(null);
 
       try {
         const today = formatYmd(new Date());
         const [employeeResponse, attendanceResponse] = await Promise.all([
           employees.list({ status: 'ACTIVE' }),
-          attendance.list({ date: today }),
+          attendance.list(),
         ]);
 
         if (cancelled) return;
+
+        const todaysAttendance = attendanceResponse.filter(
+          (record) => attendanceRecordDayKey(record) === today
+        );
 
         const employeeRows: EmployeeSummary[] = employeeResponse.map((employee) => ({
           id: employee.id,
@@ -49,7 +63,7 @@ export default function Attendance() {
         }));
 
         const recordMap = new Map<string, AttendanceRecordSummary>(
-          attendanceResponse.map((record): [string, AttendanceRecordSummary] => [record.employeeId, record])
+          todaysAttendance.map((record): [string, AttendanceRecordSummary] => [record.employeeId, record])
         );
 
         const mergedRows = employeeRows
@@ -76,7 +90,7 @@ export default function Attendance() {
               employeeId: record.employeeId,
               employeeName: record.employee?.name ?? employee.name,
               avatar: avatarInitials(record.employee?.name ?? employee.name, record.employee?.avatar ?? employee.avatar),
-              date: formatShortDate(record.date),
+              date: attendanceDisplayDate(record),
               clockIn: record.clockIn,
               clockOut: record.clockOut,
               hours: record.hours,
@@ -98,10 +112,15 @@ export default function Attendance() {
       }
     }
 
-    loadAttendance();
+    void loadAttendance();
+
+    const intervalId = window.setInterval(() => {
+      void loadAttendance(false);
+    }, 15000);
 
     return () => {
       cancelled = true;
+      window.clearInterval(intervalId);
     };
   }, []);
 

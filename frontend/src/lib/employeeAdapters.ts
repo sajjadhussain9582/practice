@@ -60,6 +60,24 @@ export function formatYmd(iso: string | Date): string {
   return `${y}-${m}-${day}`;
 }
 
+export function attendanceRecordDayKey(record: {
+  date?: string | Date | null;
+  clockIn?: string | null;
+  clockOut?: string | null;
+}): string {
+  const source = record.clockIn ?? record.clockOut ?? record.date;
+  return source ? formatYmd(source) : '';
+}
+
+export function attendanceDisplayDate(record: {
+  date?: string | Date | null;
+  clockIn?: string | null;
+  clockOut?: string | null;
+}): string {
+  const source = record.clockIn ?? record.clockOut ?? record.date;
+  return formatShortDate(source);
+}
+
 export function attendanceStatusLabel(api: string): 'Present' | 'Absent' | 'Late' | 'Half Day' {
   switch (api) {
     case 'PRESENT':
