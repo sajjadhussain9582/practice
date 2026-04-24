@@ -10,14 +10,35 @@ router.use(authenticate, requireOrgAccess);
 
 const todayDate = () => new Date(new Date().setHours(0, 0, 0, 0));
 
+function dayRange(dateInput: string) {
+  const parsed = new Date(dateInput);
+  if (Number.isNaN(parsed.getTime())) {
+    return null;
+  }
+
+  const start = new Date(parsed);
+  start.setHours(0, 0, 0, 0);
+
+  const end = new Date(parsed);
+  end.setHours(23, 59, 59, 999);
+
+  return { start, end };
+}
+
 // ─── List attendance (HR Admin view) ─────────────────────────────────────────
 router.get('/', requireRole('HR_ADMIN'), async (req, res) => {
   const { date, employeeId } = req.query as Record<string, string>;
+  const range = date ? dayRange(date) : null;
+
+  if (date && !range) {
+    res.status(400).json({ error: 'Invalid date filter' });
+    return;
+  }
 
   const records = await prisma.attendanceRecord.findMany({
     where: {
       orgId: req.user.orgId!,
-      ...(date ? { date: new Date(date) } : {}),
+      ...(range ? { date: { gte: range.start, lte: range.end } } : {}),
       ...(employeeId ? { employeeId } : {}),
     },
     include: {
