@@ -10,7 +10,6 @@ import Employees from './pages/Employees';
 import Attendance from './pages/Attendance';
 import Payroll from './pages/Payroll';
 import Leave from './pages/Leave';
-import Documents from './pages/Documents';
 import Organizations from './pages/Organizations';
 import Analytics from './pages/Analytics';
 import Compliance from './pages/Compliance';
@@ -126,11 +125,6 @@ export default function App() {
             <Route path="leave" element={
               <RoleGuard roles={['HR_ADMIN']}>
                 <Leave />
-              </RoleGuard>
-            } />
-            <Route path="documents" element={
-              <RoleGuard roles={['HR_ADMIN']}>
-                <Documents />
               </RoleGuard>
             } />
             <Route path="analytics" element={

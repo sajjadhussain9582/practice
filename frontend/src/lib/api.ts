@@ -2,6 +2,21 @@ import { isSupabaseConfigured, getSupabase } from './supabase';
 
 const BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:4000';
 const ACCESS_TOKEN_KEY = 'teamops.auth.access_token';
+type QueryParams = Record<string, string | undefined>;
+
+function toQueryString(params?: QueryParams): string {
+  if (!params) return '';
+  const searchParams = new URLSearchParams();
+
+  Object.entries(params).forEach(([key, value]) => {
+    if (value) {
+      searchParams.set(key, value);
+    }
+  });
+
+  const query = searchParams.toString();
+  return query ? `?${query}` : '';
+}
 
 function readCachedAccessToken(): string | null {
   try {
@@ -110,12 +125,177 @@ export interface HrAdminDashboardStats {
   absentToday: number;
   pendingLeaves: number;
   attendanceRate: number;
-  todayAttendance: any[];
-  recentActivity: any[];
+  todayAttendance: AttendanceRecordSummary[];
+  recentActivity: AuditLogEntry[];
   departmentCounts: Array<{
     dept: string;
     count: number;
   }>;
+}
+
+export interface OrganizationDetails extends OrganizationSummary {
+  employees?: EmployeeRecord[];
+  users?: Array<{
+    id: string;
+    name: string;
+    email: string;
+    role: 'SUPER_ADMIN' | 'HR_ADMIN' | 'EMPLOYEE';
+  }>;
+}
+
+export interface EmployeeRecord {
+  id: string;
+  name: string;
+  email: string;
+  phone?: string | null;
+  department: string;
+  role: string;
+  location?: string | null;
+  status: 'ACTIVE' | 'INACTIVE' | 'ON_LEAVE';
+  joinDate: string;
+  avatar?: string | null;
+  salary: number;
+  managerId?: string | null;
+  leaveBalance?: LeaveBalanceRecord | null;
+}
+
+export interface EmployeePayload {
+  name: string;
+  email: string;
+  phone?: string;
+  department: string;
+  role: string;
+  location?: string;
+  salary: number;
+  joinDate?: string;
+  managerId?: string;
+  createLogin?: boolean;
+  tempPassword?: string;
+  status?: 'ACTIVE' | 'INACTIVE' | 'ON_LEAVE';
+}
+
+export interface AttendanceRecordSummary {
+  id: string;
+  orgId: string;
+  employeeId: string;
+  date: string;
+  clockIn: string | null;
+  clockOut: string | null;
+  hours: number | null;
+  overtime: number;
+  status: 'PRESENT' | 'ABSENT' | 'LATE' | 'HALF_DAY';
+  notes?: string | null;
+  employee?: {
+    id: string;
+    name: string;
+    avatar?: string | null;
+    department?: string | null;
+  };
+}
+
+export interface PayrollRecordSummary {
+  id: string;
+  orgId: string;
+  employeeId: string;
+  baseSalary: number;
+  overtime: number;
+  deductions: number;
+  tax: number;
+  netPay: number;
+  status: 'PENDING' | 'PROCESSED' | 'FAILED';
+  month: string;
+  createdAt?: string;
+  employee?: {
+    id: string;
+    name: string;
+    avatar?: string | null;
+    department?: string | null;
+  };
+}
+
+export interface LeaveRequestSummary {
+  id: string;
+  orgId: string;
+  employeeId: string;
+  type: 'ANNUAL_LEAVE' | 'SICK_LEAVE' | 'PERSONAL_LEAVE' | 'MATERNITY_PATERNITY';
+  startDate: string;
+  endDate: string;
+  days: number;
+  reason?: string | null;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  reviewedBy?: string | null;
+  reviewNote?: string | null;
+  createdAt?: string;
+  employee?: {
+    id?: string;
+    name: string;
+    avatar?: string | null;
+    department?: string | null;
+  };
+}
+
+export interface LeaveBalanceRecord {
+  id: string;
+  orgId: string;
+  employeeId: string;
+  annualLeaveTotal: number;
+  annualLeaveUsed: number;
+  sickLeaveTotal: number;
+  sickLeaveUsed: number;
+  personalLeaveTotal: number;
+  personalLeaveUsed: number;
+  maternityLeaveTotal: number;
+  maternityLeaveUsed: number;
+  employee?: {
+    id: string;
+    name: string;
+    avatar?: string | null;
+    department?: string | null;
+  };
+}
+
+export interface LeaveRequestPayload {
+  type: LeaveRequestSummary['type'];
+  startDate: string;
+  endDate: string;
+  reason?: string;
+}
+
+export interface DocumentRecord {
+  id: string;
+  orgId: string;
+  employeeId?: string | null;
+  name: string;
+  category: 'CONTRACTS' | 'TAX_FORMS' | 'IDENTITY' | 'LEGAL' | 'REVIEWS' | 'POLICIES';
+  url?: string | null;
+  uploadedBy?: string | null;
+  createdAt?: string;
+}
+
+export interface DocumentPayload {
+  employeeId?: string;
+  name: string;
+  category: DocumentRecord['category'];
+  url?: string;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  action: string;
+  entity: string;
+  details: string | null;
+  performedBy: string;
+  createdAt: string;
+  org?: {
+    id: string;
+    name: string;
+    slug: string;
+  } | null;
+}
+
+export interface PayrollRunResponse {
+  message: string;
+  records: PayrollRecordSummary[];
 }
 
 export const auth = {
@@ -144,11 +324,11 @@ export const auth = {
 export const organizations = {
   my: () => request<OrganizationSummary[]>('/api/super/organizations/my'),
   list: () => request<OrganizationSummary[]>('/api/super/organizations'),
-  get: (id: string) => request<any>(`/api/super/organizations/${id}`),
+  get: (id: string) => request<OrganizationDetails>(`/api/super/organizations/${id}`),
   create: (data: { name: string; slug: string; industry?: string; plan?: string }) =>
-    request<any>('/api/super/organizations', { method: 'POST', body: JSON.stringify(data) }),
+    request<OrganizationDetails>('/api/super/organizations', { method: 'POST', body: JSON.stringify(data) }),
   assignHrAdmin: (orgId: string, data: { name: string; email: string; password: string }) =>
-    request<any>(`/api/super/organizations/${orgId}/assign-hr-admin`, {
+    request<{ message?: string; user?: LoginResponse['user'] }>(`/api/super/organizations/${orgId}/assign-hr-admin`, {
       method: 'POST',
       body: JSON.stringify(data),
     }),
@@ -157,65 +337,65 @@ export const organizations = {
 // ─── Employees ────────────────────────────────────────────────────────────────
 export const employees = {
   list: (params?: { department?: string; status?: string; search?: string }) => {
-    const qs = params ? '?' + new URLSearchParams(params as any).toString() : '';
-    return request<any[]>(`/api/employees${qs}`);
+    const qs = toQueryString(params);
+    return request<EmployeeRecord[]>(`/api/employees${qs}`);
   },
-  get: (id: string) => request<any>(`/api/employees/${id}`),
-  create: (data: any) =>
-    request<any>('/api/employees', { method: 'POST', body: JSON.stringify(data) }),
-  update: (id: string, data: any) =>
-    request<any>(`/api/employees/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
-  deactivate: (id: string) =>
-    request<any>(`/api/employees/${id}`, { method: 'DELETE' }),
+  get: (id: string) => request<EmployeeRecord>(`/api/employees/${id}`),
+  create: (data: EmployeePayload) =>
+    request<EmployeeRecord>('/api/employees', { method: 'POST', body: JSON.stringify(data) }),
+  update: (id: string, data: Partial<EmployeePayload>) =>
+    request<EmployeeRecord>(`/api/employees/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  deactivate: (id: string) => request<EmployeeRecord>(`/api/employees/${id}`, { method: 'DELETE' }),
 };
 
 // ─── Attendance ────────────────────────────────────────────────────────────────
 export const attendance = {
   list: (params?: { date?: string; employeeId?: string }) => {
-    const qs = params ? '?' + new URLSearchParams(params as any).toString() : '';
-    return request<any[]>(`/api/attendance${qs}`);
+    const qs = toQueryString(params);
+    return request<AttendanceRecordSummary[]>(`/api/attendance${qs}`);
   },
-  my: () => request<any[]>('/api/attendance/my'),
-  today: () => request<any>('/api/attendance/today'),
-  clockIn: () => request<any>('/api/attendance/clock-in', { method: 'POST' }),
-  clockOut: () => request<any>('/api/attendance/clock-out', { method: 'POST' }),
+  my: () => request<AttendanceRecordSummary[]>('/api/attendance/my'),
+  today: () => request<AttendanceRecordSummary | null>('/api/attendance/today'),
+  clockIn: () => request<AttendanceRecordSummary>('/api/attendance/clock-in', { method: 'POST' }),
+  clockOut: () => request<AttendanceRecordSummary>('/api/attendance/clock-out', { method: 'POST' }),
 };
 
 // ─── Payroll ──────────────────────────────────────────────────────────────────
 export const payroll = {
   list: (month?: string) => {
     const qs = month ? `?month=${encodeURIComponent(month)}` : '';
-    return request<any[]>(`/api/payroll${qs}`);
+    return request<PayrollRecordSummary[]>(`/api/payroll${qs}`);
   },
-  my: () => request<any[]>('/api/payroll/my'),
+  my: () => request<PayrollRecordSummary[]>('/api/payroll/my'),
   run: (month: string) =>
-    request<any>('/api/payroll/run', { method: 'POST', body: JSON.stringify({ month }) }),
+    request<PayrollRunResponse>('/api/payroll/run', { method: 'POST', body: JSON.stringify({ month }) }),
 };
 
 // ─── Leave ─────────────────────────────────────────────────────────────────────
 export const leave = {
   list: (params?: { status?: string; employeeId?: string }) => {
-    const qs = params ? '?' + new URLSearchParams(params as any).toString() : '';
-    return request<any[]>(`/api/leave${qs}`);
+    const qs = toQueryString(params);
+    return request<LeaveRequestSummary[]>(`/api/leave${qs}`);
   },
-  my: () => request<any[]>('/api/leave/my'),
-  myBalance: () => request<any>('/api/leave/balance/my'),
-  request: (data: { type: string; startDate: string; endDate: string; reason?: string }) =>
-    request<any>('/api/leave', { method: 'POST', body: JSON.stringify(data) }),
-  approve: (id: string) => request<any>(`/api/leave/${id}/approve`, { method: 'PATCH' }),
+  balances: () => request<LeaveBalanceRecord[]>('/api/leave/balances'),
+  my: () => request<LeaveRequestSummary[]>('/api/leave/my'),
+  myBalance: () => request<LeaveBalanceRecord | null>('/api/leave/balance/my'),
+  request: (data: LeaveRequestPayload) =>
+    request<LeaveRequestSummary>('/api/leave', { method: 'POST', body: JSON.stringify(data) }),
+  approve: (id: string) => request<LeaveRequestSummary>(`/api/leave/${id}/approve`, { method: 'PATCH' }),
   reject: (id: string, note?: string) =>
-    request<any>(`/api/leave/${id}/reject`, { method: 'PATCH', body: JSON.stringify({ note }) }),
+    request<LeaveRequestSummary>(`/api/leave/${id}/reject`, { method: 'PATCH', body: JSON.stringify({ note }) }),
 };
 
 // ─── Documents ────────────────────────────────────────────────────────────────
 export const documents = {
   list: (params?: { category?: string; employeeId?: string }) => {
-    const qs = params ? '?' + new URLSearchParams(params as any).toString() : '';
-    return request<any[]>(`/api/documents${qs}`);
+    const qs = toQueryString(params);
+    return request<DocumentRecord[]>(`/api/documents${qs}`);
   },
-  upload: (data: any) =>
-    request<any>('/api/documents', { method: 'POST', body: JSON.stringify(data) }),
-  delete: (id: string) => request<any>(`/api/documents/${id}`, { method: 'DELETE' }),
+  upload: (data: DocumentPayload) =>
+    request<DocumentRecord>('/api/documents', { method: 'POST', body: JSON.stringify(data) }),
+  delete: (id: string) => request<{ message?: string }>(`/api/documents/${id}`, { method: 'DELETE' }),
 };
 
 // ─── Dashboard ────────────────────────────────────────────────────────────────
@@ -224,6 +404,6 @@ export const dashboard = {
     request<SuperAdminDashboardStats | HrAdminDashboardStats>('/api/dashboard/stats', {
       cache: 'no-store',
     }),
-  myStats: () => request<any>('/api/dashboard/my-stats'),
-  auditLogs: () => request<any[]>('/api/dashboard/audit-logs'),
+  myStats: () => request<Record<string, unknown>>('/api/dashboard/my-stats'),
+  auditLogs: () => request<AuditLogEntry[]>('/api/dashboard/audit-logs'),
 };
