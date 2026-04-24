@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Plus, Building2, Users, UserPlus, Edit2 } from 'lucide-react';
 import { organizations } from '../lib/api';
 import { PageWrapper } from '../components/ui';
@@ -24,6 +24,8 @@ export default function Organizations() {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showAssignModal, setShowAssignModal] = useState<string | null>(null);
   const [orgName, setOrgName] = useState('');
+  const [creatingOrg, setCreatingOrg] = useState(false);
+  const [assigningHr, setAssigningHr] = useState(false);
   const [hrFormData, setHrFormData] = useState({
     name: '',
     email: '',
@@ -31,12 +33,11 @@ export default function Organizations() {
   });
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const selectedOrg = showAssignModal
+    ? orgs.find((org) => org.id === showAssignModal) ?? null
+    : null;
 
-  useEffect(() => {
-    fetchOrganizations();
-  }, []);
-
-  async function fetchOrganizations() {
+  const fetchOrganizations = useCallback(async () => {
     try {
       setError('');
       setLoading(true);
@@ -49,7 +50,54 @@ export default function Organizations() {
     } finally {
       setLoading(false);
     }
-  }
+  }, [user?.role]);
+
+  useEffect(() => {
+    void fetchOrganizations();
+  }, [fetchOrganizations]);
+
+  useEffect(() => {
+    if (!showAssignModal) return;
+
+    const scrollY = window.scrollY;
+    const previousBodyOverflow = document.body.style.overflow;
+    const previousBodyPosition = document.body.style.position;
+    const previousBodyTop = document.body.style.top;
+    const previousBodyWidth = document.body.style.width;
+    const previousBodyLeft = document.body.style.left;
+    const previousBodyRight = document.body.style.right;
+    const previousHtmlOverflow = document.documentElement.style.overflow;
+
+    document.body.style.overflow = 'hidden';
+    document.body.style.position = 'fixed';
+    document.body.style.top = `-${scrollY}px`;
+    document.body.style.width = '100%';
+    document.body.style.left = '0';
+    document.body.style.right = '0';
+    document.documentElement.style.overflow = 'hidden';
+
+    return () => {
+      document.body.style.overflow = previousBodyOverflow;
+      document.body.style.position = previousBodyPosition;
+      document.body.style.top = previousBodyTop;
+      document.body.style.width = previousBodyWidth;
+      document.body.style.left = previousBodyLeft;
+      document.body.style.right = previousBodyRight;
+      document.documentElement.style.overflow = previousHtmlOverflow;
+      window.scrollTo({ top: scrollY });
+    };
+  }, [showAssignModal]);
+
+  useEffect(() => {
+    if (!error && !success) return;
+
+    const timer = window.setTimeout(() => {
+      setError('');
+      setSuccess('');
+    }, 10000);
+
+    return () => window.clearTimeout(timer);
+  }, [error, success]);
 
   async function handleCreateOrg(e: React.FormEvent) {
     e.preventDefault();
@@ -62,6 +110,7 @@ export default function Organizations() {
     }
 
     try {
+      setCreatingOrg(true);
       const slug = orgName.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
       await organizations.create({
         name: orgName.trim(),
@@ -73,6 +122,8 @@ export default function Organizations() {
       await fetchOrganizations();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to create organization');
+    } finally {
+      setCreatingOrg(false);
     }
   }
 
@@ -81,6 +132,7 @@ export default function Organizations() {
     setSuccess('');
 
     try {
+      setAssigningHr(true);
       await organizations.assignHrAdmin(orgId, {
         name: hrFormData.name,
         email: hrFormData.email,
@@ -92,6 +144,8 @@ export default function Organizations() {
       await fetchOrganizations();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to assign HR Admin');
+    } finally {
+      setAssigningHr(false);
     }
   }
 
@@ -115,7 +169,7 @@ export default function Organizations() {
               ? 'Manage all organizations in the system'
               : 'Your organization'}
           </p>
-          {user?.org && (
+          {user?.org && user.role !== 'SUPER_ADMIN' && (
             <div className="mt-3 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-teal-50 border border-teal-100 text-teal-700 text-xs font-medium">
               Active organization: {user.org.name}
             </div>
@@ -169,7 +223,9 @@ export default function Organizations() {
             <div
               key={org.id}
               className={`bg-white border rounded-xl p-5 shadow-sm hover:shadow-md transition-shadow ${
-                user?.orgId === org.id ? 'border-teal-500 ring-1 ring-teal-200' : 'border-slate-200'
+                user?.role !== 'SUPER_ADMIN' && user?.orgId === org.id
+                  ? 'border-teal-500 ring-1 ring-teal-200'
+                  : 'border-slate-200'
               }`}
             >
               <div className="flex items-start justify-between mb-4">
@@ -248,6 +304,7 @@ export default function Organizations() {
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 text-slate-800 text-sm rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400"
                   placeholder="Acme Corporation"
                   required
+                  disabled={creatingOrg}
                 />
               </div>
 
@@ -258,15 +315,17 @@ export default function Organizations() {
                     setShowCreateModal(false);
                     setOrgName('');
                   }}
+                  disabled={creatingOrg}
                   className="flex-1 px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium text-sm rounded-lg"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 px-4 py-2.5 bg-teal-500 hover:bg-teal-600 text-white font-semibold text-sm rounded-lg"
+                  disabled={creatingOrg}
+                  className="flex-1 px-4 py-2.5 bg-teal-500 hover:bg-teal-600 disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold text-sm rounded-lg"
                 >
-                  Create
+                  {creatingOrg ? 'Creating...' : 'Create'}
                 </button>
               </div>
             </form>
@@ -308,12 +367,14 @@ export default function Organizations() {
                   ×
                 </button>
               </div>
-              <div className="mt-5 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-teal-50 border border-teal-100 text-teal-700 text-xs font-medium">
-                Active organization selected for invite
-              </div>
+              {selectedOrg && (
+                <div className="mt-5 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-teal-50 border border-teal-100 text-teal-700 text-xs font-medium">
+                  Inviting HR for: {selectedOrg.name}
+                </div>
+              )}
             </div>
 
-            <div className="flex-1 min-h-0 overflow-y-auto px-6 py-6">
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-6 py-6">
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -331,6 +392,7 @@ export default function Organizations() {
                       className="w-full px-3 py-2 bg-slate-50 border border-slate-200 text-slate-800 text-sm rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400"
                       placeholder="John Doe"
                       required
+                      disabled={assigningHr}
                     />
                   </div>
 
@@ -343,6 +405,7 @@ export default function Organizations() {
                       className="w-full px-3 py-2 bg-slate-50 border border-slate-200 text-slate-800 text-sm rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400"
                       placeholder="john@company.com"
                       required
+                      disabled={assigningHr}
                     />
                   </div>
 
@@ -358,6 +421,7 @@ export default function Organizations() {
                       placeholder="Min 8 characters"
                       minLength={8}
                       required
+                      disabled={assigningHr}
                     />
                     <p className="text-slate-400 text-xs mt-1">
                       They can log in once with this password and will be prompted to change it immediately.
@@ -372,15 +436,17 @@ export default function Organizations() {
                       setShowAssignModal(null);
                       setHrFormData({ name: '', email: '', password: '' });
                     }}
-                    className="flex-1 px-4 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium text-sm rounded-xl"
+                    disabled={assigningHr}
+                    className="flex-1 px-4 py-3 bg-slate-100 hover:bg-slate-200 disabled:opacity-60 disabled:cursor-not-allowed text-slate-700 font-medium text-sm rounded-xl"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="flex-1 px-4 py-3 bg-teal-500 hover:bg-teal-600 text-white font-semibold text-sm rounded-xl shadow-sm"
+                    disabled={assigningHr}
+                    className="flex-1 px-4 py-3 bg-teal-500 hover:bg-teal-600 disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold text-sm rounded-xl shadow-sm"
                   >
-                    Send Invite
+                    {assigningHr ? 'Sending...' : 'Send Invite'}
                   </button>
                 </div>
               </form>

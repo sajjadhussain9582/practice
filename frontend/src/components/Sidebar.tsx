@@ -68,7 +68,9 @@ export default function Sidebar({ open, onClose }: SidebarProps) {
             <p className="text-white font-semibold text-sm leading-tight">TeamOps</p>
             <p className="text-slate-500 text-[11px]">HR Management</p>
             <p className="text-teal-300 text-[11px] mt-1 truncate">
-              {user?.org?.name ?? 'No active organization'}
+              {user?.role === 'SUPER_ADMIN'
+                ? 'Platform-wide'
+                : user?.org?.name ?? 'No active organization'}
             </p>
           </div>
         </div>
