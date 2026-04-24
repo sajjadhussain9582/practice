@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { PageWrapper, PageHeader, Badge, Modal } from '../../components/ui';
 import { useAuth } from '../../context/useAuth';
-import { attendance } from '../../lib/api';
+import { attendance, type AttendanceRecordSummary } from '../../lib/api';
 import {
   attendanceStatusLabel,
   formatShortDate,
@@ -147,25 +147,18 @@ export default function EmpAttendance() {
     setError(null);
     try {
       const [myRows, today] = await Promise.all([attendance.my(), attendance.today()]);
-      const normalizeRow = (r: Record<string, unknown>): AttendanceRow => {
-        const rawDate = r.date;
-        const dateStr =
-          typeof rawDate === 'string'
-            ? rawDate
-            : rawDate instanceof Date
-              ? rawDate.toISOString()
-              : String(rawDate ?? '');
+      const normalizeRow = (r: AttendanceRecordSummary): AttendanceRow => {
         return {
-          id: String(r.id),
-          date: dateStr,
-          clockIn: (r.clockIn as string | null) ?? null,
-          clockOut: (r.clockOut as string | null) ?? null,
+          id: r.id,
+          date: r.date,
+          clockIn: r.clockIn ?? null,
+          clockOut: r.clockOut ?? null,
           hours: typeof r.hours === 'number' ? r.hours : null,
-          status: String(r.status),
+          status: r.status,
         };
       };
-      setHistory((myRows as Record<string, unknown>[]).map(normalizeRow));
-      setTodayRecord(today ? normalizeRow(today as Record<string, unknown>) : null);
+      setHistory(myRows.map(normalizeRow));
+      setTodayRecord(today ? normalizeRow(today) : null);
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Failed to load attendance';
       setError(msg);

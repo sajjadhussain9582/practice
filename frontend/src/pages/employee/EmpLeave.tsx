@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Plus, CalendarDays } from 'lucide-react';
 import { PageWrapper, PageHeader, Badge, Modal } from '../../components/ui';
 import { useAuth } from '../../context/useAuth';
-import { leave } from '../../lib/api';
+import { leave, type LeaveBalanceRecord, type LeaveRequestPayload, type LeaveRequestSummary } from '../../lib/api';
 import { formatYmd, leaveStatusLabel, leaveTypeLabel } from '../../lib/employeeAdapters';
 
 const LEAVE_TYPE_OPTIONS = [
@@ -12,32 +12,13 @@ const LEAVE_TYPE_OPTIONS = [
   { value: 'MATERNITY_PATERNITY', label: 'Maternity/Paternity' },
 ] as const;
 
-type ApiLeave = {
-  id: string;
-  type: string;
-  startDate: string;
-  endDate: string;
-  days: number;
-  reason: string | null;
-  status: string;
-};
-
 export default function EmpLeave() {
   const { user, isAuthenticated } = useAuth();
-  const [requests, setRequests] = useState<ApiLeave[]>([]);
-  const [balance, setBalance] = useState<{
-    annualLeaveUsed: number;
-    annualLeaveTotal: number;
-    sickLeaveUsed: number;
-    sickLeaveTotal: number;
-    personalLeaveUsed: number;
-    personalLeaveTotal: number;
-    maternityLeaveUsed: number;
-    maternityLeaveTotal: number;
-  } | null>(null);
+  const [requests, setRequests] = useState<LeaveRequestSummary[]>([]);
+  const [balance, setBalance] = useState<LeaveBalanceRecord | null>(null);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
-  const [form, setForm] = useState<{ type: string; startDate: string; endDate: string; reason: string }>({
+  const [form, setForm] = useState<{ type: LeaveRequestPayload['type']; startDate: string; endDate: string; reason: string }>({
     type: 'ANNUAL_LEAVE',
     startDate: '',
     endDate: '',
@@ -55,8 +36,8 @@ export default function EmpLeave() {
     setError(null);
     try {
       const [list, bal] = await Promise.all([leave.my(), leave.myBalance()]);
-      setRequests(list as ApiLeave[]);
-      setBalance(bal as typeof balance);
+      setRequests(list);
+      setBalance(bal);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load leave');
     } finally {
@@ -207,7 +188,7 @@ export default function EmpLeave() {
             <label className="block text-slate-600 text-sm font-medium mb-1.5">Leave Type</label>
             <select
               value={form.type}
-              onChange={e => setForm(p => ({ ...p, type: e.target.value }))}
+              onChange={e => setForm(p => ({ ...p, type: e.target.value as LeaveRequestPayload['type'] }))}
               className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 text-slate-800 text-sm rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400"
             >
               {LEAVE_TYPE_OPTIONS.map(t => (

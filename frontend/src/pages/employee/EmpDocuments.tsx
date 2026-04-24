@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { FileText, Download, Eye, Search } from 'lucide-react';
 import { PageWrapper, PageHeader } from '../../components/ui';
 import { useAuth } from '../../context/useAuth';
-import { documents } from '../../lib/api';
+import { documents, type DocumentRecord } from '../../lib/api';
 import { docCategoryLabel } from '../../lib/employeeAdapters';
 
 const categoryColors: Record<string, string> = {
@@ -24,6 +24,11 @@ type ApiDoc = {
   fileUrl: string | null;
 };
 
+function getDocumentType(name: string) {
+  const extension = name.split('.').pop()?.toUpperCase();
+  return extension || 'FILE';
+}
+
 export default function EmpDocuments() {
   const { user, isAuthenticated } = useAuth();
   const [list, setList] = useState<ApiDoc[]>([]);
@@ -38,8 +43,18 @@ export default function EmpDocuments() {
     }
     setError(null);
     try {
-      const data = (await documents.list()) as ApiDoc[];
-      setList(data);
+      const data = await documents.list();
+      setList(
+        data.map((doc: DocumentRecord) => ({
+          id: doc.id,
+          name: doc.name,
+          category: doc.category,
+          size: null,
+          type: getDocumentType(doc.name),
+          createdAt: doc.createdAt ?? new Date().toISOString(),
+          fileUrl: doc.url ?? null,
+        }))
+      );
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load documents');
     } finally {

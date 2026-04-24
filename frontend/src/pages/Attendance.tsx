@@ -8,7 +8,7 @@ import { attendanceStatusLabel, formatShortDate, formatTime12h, formatWorkedFrom
 type EmployeeSummary = {
   id: string;
   name: string;
-  avatar: string | null;
+  avatar?: string | null;
 };
 
 function avatarInitials(name: string, avatar?: string | null) {

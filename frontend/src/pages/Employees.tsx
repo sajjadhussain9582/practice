@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { Plus, MoreHorizontal, KeyRound, Building2 } from 'lucide-react';
-import { employees as employeeApi } from '../lib/api';
+import { employees as employeeApi, type EmployeeRecord } from '../lib/api';
 import type { Employee } from '../types';
 import { PageHeader, Badge, Avatar, Modal, PageWrapper } from '../components/ui';
 import { useAuth } from '../context/useAuth';
@@ -20,22 +20,7 @@ type AddEmployeeFormState = {
   createLogin: boolean;
 };
 
-type EmployeeRow = {
-  id: string;
-  name: string;
-  email: string;
-  phone: string | null;
-  department: string;
-  role: string;
-  location: string | null;
-  status: 'ACTIVE' | 'INACTIVE' | 'ON_LEAVE';
-  joinDate: string;
-  salary: number;
-  employeeId?: string | null;
-  managerId?: string | null;
-};
-
-function mapEmployee(row: EmployeeRow): Employee {
+function mapEmployee(row: EmployeeRecord): Employee {
   const initials = row.name
     .split(' ')
     .map((n) => n[0])
@@ -43,7 +28,7 @@ function mapEmployee(row: EmployeeRow): Employee {
     .toUpperCase()
     .slice(0, 2);
 
-  const statusMap: Record<EmployeeRow['status'], Employee['status']> = {
+  const statusMap: Record<EmployeeRecord['status'], Employee['status']> = {
     ACTIVE: 'Active',
     INACTIVE: 'Inactive',
     ON_LEAVE: 'On Leave',

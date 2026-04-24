@@ -1,7 +1,7 @@
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, Users, Clock, DollarSign, CalendarDays,
-  BarChart3, ShieldCheck, Settings, Building2, X, LogOut,
+  BarChart3, Settings, Building2, X, LogOut,
   Briefcase,
 } from 'lucide-react';
 import { useAuth } from '../context/useAuth';
@@ -21,7 +21,6 @@ const hrAdminMainNav = [
 
 const hrAdminMgmtNav = [
   { to: '/analytics', icon: BarChart3, label: 'Analytics' },
-  { to: '/compliance', icon: ShieldCheck, label: 'Compliance' },
 ];
 
 const sysNav = [

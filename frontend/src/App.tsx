@@ -12,7 +12,6 @@ import Payroll from './pages/Payroll';
 import Leave from './pages/Leave';
 import Organizations from './pages/Organizations';
 import Analytics from './pages/Analytics';
-import Compliance from './pages/Compliance';
 import Settings from './pages/Settings';
 import HrDashboard from './pages/HrDashboard';
 import Login from './pages/auth/Login';
@@ -130,11 +129,6 @@ export default function App() {
             <Route path="analytics" element={
               <RoleGuard roles={['HR_ADMIN']}>
                 <Analytics />
-              </RoleGuard>
-            } />
-            <Route path="compliance" element={
-              <RoleGuard roles={['HR_ADMIN']}>
-                <Compliance />
               </RoleGuard>
             } />
             <Route path="settings" element={
