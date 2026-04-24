@@ -67,7 +67,6 @@ function createSession(accessToken: string): Session {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(() => {
-    if (isSupabaseConfigured()) return null;
     const t = readCachedAccessToken();
     return t ? createSession(t) : null;
   });
@@ -93,56 +92,52 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     };
 
+    const hydrateFromToken = async (token: string | null) => {
+      const nextSession = token ? createSession(token) : null;
+      setSession(nextSession);
+      writeCachedAccessToken(token);
+
+      if (!token) {
+        setUser(null);
+        writeCachedUser(null);
+        return;
+      }
+
+      const cachedUser = readCachedUser();
+      if (cachedUser) {
+        setUser(cachedUser);
+      }
+
+      const appUser = await fetchAppUser();
+      if (appUser) {
+        setUser(appUser);
+        writeCachedUser(appUser);
+        return;
+      }
+
+      setUser(cachedUser);
+    };
+
     sb.auth
       .getSession()
       .then(({ data: { session: initialSession } }) => {
         const cachedToken = readCachedAccessToken();
-        const nextSession = initialSession ?? (cachedToken ? createSession(cachedToken) : null);
-        setSession(nextSession);
-        writeCachedAccessToken(nextSession?.access_token ?? null);
         setAuthReadyOnce();
-        if (nextSession?.access_token) {
-          const cachedUser = readCachedUser();
-          if (cachedUser) {
-            setUser(cachedUser);
-          }
-          fetchAppUser()
-            .then((appUser) => {
-              if (appUser) {
-                setUser(appUser);
-                writeCachedUser(appUser);
-              }
-            })
-            .catch(() => {
-              // Keep cached user if we have one; otherwise leave it null.
-            });
-        } else {
-          setUser(null);
-          writeCachedUser(null);
-        }
+        void hydrateFromToken(initialSession?.access_token ?? cachedToken);
       })
       .catch(() => {
-        setUser(null);
+        const cachedToken = readCachedAccessToken();
+        if (cachedToken) {
+          void hydrateFromToken(cachedToken);
+        } else {
+          setUser(null);
+        }
         setAuthReadyOnce();
       });
 
     const { data: sub } = sb.auth.onAuthStateChange(async (_event, nextSession) => {
-      setSession(nextSession);
-      writeCachedAccessToken(nextSession?.access_token ?? null);
-      if (!nextSession?.access_token) {
-        setUser(null);
-        writeCachedUser(null);
-      } else {
-        try {
-          const appUser = await fetchAppUser();
-          if (appUser) {
-            setUser(appUser);
-            writeCachedUser(appUser);
-          }
-        } catch {
-          // Keep the existing user state if refresh hydration is already present.
-        }
-      }
+      const cachedToken = readCachedAccessToken();
+      await hydrateFromToken(nextSession?.access_token ?? cachedToken);
       setAuthReadyOnce();
     });
 

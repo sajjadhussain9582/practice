@@ -20,7 +20,7 @@ export default function Login() {
     try {
       const user = await login(form.email, form.password);
       
-      // Employees go straight to self-service; super admins go to the platform dashboard.
+      // Employees go straight to self-service; super admins go to dashboard, HR admins select org.
       if (user.role === 'EMPLOYEE') {
         navigate('/employee', { replace: true });
       } else if (user.role === 'SUPER_ADMIN') {
