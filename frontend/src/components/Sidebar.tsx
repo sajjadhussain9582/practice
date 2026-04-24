@@ -6,16 +6,20 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/useAuth';
 
-const mainNav = [
+const superAdminMainNav = [
   { to: '/', icon: LayoutDashboard, label: 'Dashboard' },
   { to: '/organizations', icon: Briefcase, label: 'Organizations' },
+];
+
+const hrAdminMainNav = [
+  { to: '/', icon: LayoutDashboard, label: 'Dashboard' },
   { to: '/employees', icon: Users, label: 'Employees' },
   { to: '/attendance', icon: Clock, label: 'Attendance' },
   { to: '/payroll', icon: DollarSign, label: 'Payroll' },
   { to: '/leave', icon: CalendarDays, label: 'Leave Management' },
 ];
 
-const mgmtNav = [
+const hrAdminMgmtNav = [
   { to: '/documents', icon: FolderOpen, label: 'Documents' },
   { to: '/analytics', icon: BarChart3, label: 'Analytics' },
   { to: '/compliance', icon: ShieldCheck, label: 'Compliance' },
@@ -46,13 +50,9 @@ export default function Sidebar({ open, onClose }: SidebarProps) {
     navigate('/login');
   }
 
-  // Filter nav items based on role
-  const filteredMainNav = mainNav.filter(item => {
-    if (item.to === '/organizations') {
-      return user?.role === 'SUPER_ADMIN';
-    }
-    return true;
-  });
+  const mainNav = user?.role === 'SUPER_ADMIN' ? superAdminMainNav : hrAdminMainNav;
+  const mgmtNav = user?.role === 'SUPER_ADMIN' ? [] : hrAdminMgmtNav;
+
   return (
     <aside
       style={{ transition: 'transform 0.3s ease' }}
@@ -79,20 +79,24 @@ export default function Sidebar({ open, onClose }: SidebarProps) {
 
       <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-0.5">
         <p className="text-[10px] font-semibold text-slate-600 uppercase tracking-widest px-3 mb-2">Main</p>
-        {filteredMainNav.map(({ to, icon: Icon, label }) => (
+        {mainNav.map(({ to, icon: Icon, label }) => (
           <NavLink key={to} to={to} end={to === '/'} className={linkClass} onClick={onClose}>
             <Icon size={16} />
             {label}
           </NavLink>
         ))}
 
-        <p className="text-[10px] font-semibold text-slate-600 uppercase tracking-widest px-3 mb-2 mt-5">Management</p>
-        {mgmtNav.map(({ to, icon: Icon, label }) => (
-          <NavLink key={to} to={to} className={linkClass} onClick={onClose}>
-            <Icon size={16} />
-            {label}
-          </NavLink>
-        ))}
+        {mgmtNav.length > 0 && (
+          <>
+            <p className="text-[10px] font-semibold text-slate-600 uppercase tracking-widest px-3 mb-2 mt-5">Management</p>
+            {mgmtNav.map(({ to, icon: Icon, label }) => (
+              <NavLink key={to} to={to} className={linkClass} onClick={onClose}>
+                <Icon size={16} />
+                {label}
+              </NavLink>
+            ))}
+          </>
+        )}
 
         <p className="text-[10px] font-semibold text-slate-600 uppercase tracking-widest px-3 mb-2 mt-5">System</p>
         {sysNav.map(({ to, icon: Icon, label }) => (

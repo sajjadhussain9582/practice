@@ -60,6 +60,64 @@ export interface LoginResponse {
   };
 }
 
+export interface OrganizationSummary {
+  id: string;
+  name: string;
+  slug: string;
+  industry: string | null;
+  plan: 'FREE' | 'PRO' | 'ENTERPRISE';
+  createdAt: string;
+  _count: {
+    employees: number;
+    users: number;
+  };
+}
+
+export interface SuperAdminDashboardStats {
+  isSuperAdminOverview: true;
+  totalOrganizations: number;
+  totalEmployees: number;
+  totalHRAdmins: number;
+  averageEmployeesPerOrg: number;
+  organizationsByPlan: Array<{
+    plan: 'FREE' | 'PRO' | 'ENTERPRISE';
+    count: number;
+  }>;
+  recentOrganizations: Array<{
+    id: string;
+    name: string;
+    slug: string;
+    plan: 'FREE' | 'PRO' | 'ENTERPRISE';
+    createdAt: string;
+    employeeCount: number;
+    hrAdminCount: number;
+  }>;
+  recentActivity: Array<{
+    id: string;
+    action: string;
+    entity: string;
+    details: string | null;
+    performedBy: string;
+    createdAt: string;
+    org: { id: string; name: string; slug: string } | null;
+  }>;
+}
+
+export interface HrAdminDashboardStats {
+  totalEmployees: number;
+  activeEmployees: number;
+  presentToday: number;
+  absentToday: number;
+  pendingLeaves: number;
+  attendanceRate: number;
+  todayAttendance: any[];
+  recentActivity: any[];
+  departmentCounts: Array<{
+    dept: string;
+    count: number;
+  }>;
+}
+
 export const auth = {
   login: (email: string, password: string) =>
     request<LoginResponse>('/api/auth/login', {
@@ -84,8 +142,8 @@ export const auth = {
 
 // ─── Organizations (Super Admin) ──────────────────────────────────────────────
 export const organizations = {
-  my: () => request<any[]>('/api/super/organizations/my'),
-  list: () => request<any[]>('/api/super/organizations'),
+  my: () => request<OrganizationSummary[]>('/api/super/organizations/my'),
+  list: () => request<OrganizationSummary[]>('/api/super/organizations'),
   get: (id: string) => request<any>(`/api/super/organizations/${id}`),
   create: (data: { name: string; slug: string; industry?: string; plan?: string }) =>
     request<any>('/api/super/organizations', { method: 'POST', body: JSON.stringify(data) }),
@@ -162,7 +220,10 @@ export const documents = {
 
 // ─── Dashboard ────────────────────────────────────────────────────────────────
 export const dashboard = {
-  stats: () => request<any>('/api/dashboard/stats'),
+  stats: () =>
+    request<SuperAdminDashboardStats | HrAdminDashboardStats>('/api/dashboard/stats', {
+      cache: 'no-store',
+    }),
   myStats: () => request<any>('/api/dashboard/my-stats'),
   auditLogs: () => request<any[]>('/api/dashboard/audit-logs'),
 };

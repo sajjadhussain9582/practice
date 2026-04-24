@@ -51,9 +51,13 @@ export default function Layout() {
             <span className="font-semibold text-slate-800 text-sm">TeamOps</span>
           </div>
           <div className="hidden md:flex items-center gap-2 text-xs text-slate-500 ml-auto">
-            <span className="font-medium text-slate-700">Active org:</span>
+            <span className="font-medium text-slate-700">
+              {user?.role === 'SUPER_ADMIN' ? 'Scope:' : 'Active org:'}
+            </span>
             <span className="px-2 py-1 rounded-full bg-teal-50 text-teal-700 border border-teal-100">
-              {user?.org?.name ?? 'Select an organization'}
+              {user?.role === 'SUPER_ADMIN'
+                ? 'Platform-wide'
+                : user?.org?.name ?? 'Select an organization'}
             </span>
           </div>
         </header>

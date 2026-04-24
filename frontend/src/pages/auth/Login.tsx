@@ -20,9 +20,11 @@ export default function Login() {
     try {
       const user = await login(form.email, form.password);
       
-      // Employees go straight to self-service; staff always pick an org first.
+      // Employees go straight to self-service; super admins go to the platform dashboard.
       if (user.role === 'EMPLOYEE') {
         navigate('/employee', { replace: true });
+      } else if (user.role === 'SUPER_ADMIN') {
+        navigate('/', { replace: true });
       } else {
         navigate('/select-organization', { replace: true });
       }

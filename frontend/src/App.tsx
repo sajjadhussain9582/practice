@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import { AuthProvider } from './context/AuthProvider';
 import { useAuth } from './context/useAuth';
@@ -15,6 +15,7 @@ import Organizations from './pages/Organizations';
 import Analytics from './pages/Analytics';
 import Compliance from './pages/Compliance';
 import Settings from './pages/Settings';
+import HrDashboard from './pages/HrDashboard';
 import Login from './pages/auth/Login';
 import Signup from './pages/auth/Signup';
 import ForgotPassword from './pages/auth/ForgotPassword';
@@ -45,18 +46,31 @@ function RouteLoading() {
 
 function AdminGuard({ children }: { children: ReactNode }) {
   const { session, user, authReady } = useAuth();
-  const location = useLocation();
-  const isOrgSelectionRoute = location.pathname === '/select-organization';
-  const isOrganizationsRoute = location.pathname === '/organizations';
   if (!authReady) return <RouteLoading />;
   if (!session?.access_token) return <Navigate to="/login" replace />;
   if (user?.role === 'EMPLOYEE') return <Navigate to="/employee" replace />;
-  
-  if (user?.role === 'SUPER_ADMIN' && !user?.orgId && !isOrgSelectionRoute && !isOrganizationsRoute) {
-    return <Navigate to="/select-organization" replace />;
-  }
-  
   return <>{children}</>;
+}
+
+function RoleGuard({
+  roles,
+  children,
+}: {
+  roles: Array<AuthUser['role']>;
+  children: ReactNode;
+}) {
+  const { session, user, authReady } = useAuth();
+  if (!authReady) return <RouteLoading />;
+  if (!session?.access_token) return <Navigate to="/login" replace />;
+  if (!user?.role || !roles.includes(user.role)) {
+    return <Navigate to={user?.role === 'EMPLOYEE' ? '/employee' : '/'} replace />;
+  }
+  return <>{children}</>;
+}
+
+function StaffDashboard() {
+  const { user } = useAuth();
+  return user?.role === 'SUPER_ADMIN' ? <Dashboard /> : <HrDashboard />;
 }
 
 function EmployeeGuard({ children }: { children: ReactNode }) {
@@ -77,9 +91,9 @@ export default function App() {
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password" element={<ResetPassword />} />
           <Route path="/select-organization" element={
-            <AdminGuard>
+            <RoleGuard roles={['HR_ADMIN']}>
               <SelectOrganization />
-            </AdminGuard>
+            </RoleGuard>
           } />
 
           {/* HR Admin routes */}
@@ -88,16 +102,52 @@ export default function App() {
               <Layout />
             </AdminGuard>
           }>
-            <Route index element={<Dashboard />} />
-            <Route path="organizations" element={<Organizations />} />
-            <Route path="employees" element={<Employees />} />
-            <Route path="attendance" element={<Attendance />} />
-            <Route path="payroll" element={<Payroll />} />
-            <Route path="leave" element={<Leave />} />
-            <Route path="documents" element={<Documents />} />
-            <Route path="analytics" element={<Analytics />} />
-            <Route path="compliance" element={<Compliance />} />
-            <Route path="settings" element={<Settings />} />
+            <Route index element={<StaffDashboard />} />
+            <Route path="organizations" element={
+              <RoleGuard roles={['SUPER_ADMIN']}>
+                <Organizations />
+              </RoleGuard>
+            } />
+            <Route path="employees" element={
+              <RoleGuard roles={['HR_ADMIN']}>
+                <Employees />
+              </RoleGuard>
+            } />
+            <Route path="attendance" element={
+              <RoleGuard roles={['HR_ADMIN']}>
+                <Attendance />
+              </RoleGuard>
+            } />
+            <Route path="payroll" element={
+              <RoleGuard roles={['HR_ADMIN']}>
+                <Payroll />
+              </RoleGuard>
+            } />
+            <Route path="leave" element={
+              <RoleGuard roles={['HR_ADMIN']}>
+                <Leave />
+              </RoleGuard>
+            } />
+            <Route path="documents" element={
+              <RoleGuard roles={['HR_ADMIN']}>
+                <Documents />
+              </RoleGuard>
+            } />
+            <Route path="analytics" element={
+              <RoleGuard roles={['HR_ADMIN']}>
+                <Analytics />
+              </RoleGuard>
+            } />
+            <Route path="compliance" element={
+              <RoleGuard roles={['HR_ADMIN']}>
+                <Compliance />
+              </RoleGuard>
+            } />
+            <Route path="settings" element={
+              <RoleGuard roles={['SUPER_ADMIN', 'HR_ADMIN']}>
+                <Settings />
+              </RoleGuard>
+            } />
           </Route>
 
           {/* Employee Self-Service routes */}

@@ -1,98 +1,156 @@
-import { useState, useEffect } from 'react';
-import { Users, Clock, DollarSign, CalendarDays, Building2, UserPlus } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Building2, Users, UserPlus, Layers3 } from 'lucide-react';
 import {
-  AreaChart, Area, BarChart, Bar, XAxis, YAxis, Tooltip,
-  ResponsiveContainer, CartesianGrid,
+  BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
 } from 'recharts';
 import { StatCard, PageWrapper } from '../components/ui';
-import { payrollTrend, weeklyAttendance, employees, attendanceRecords, leaveRequests } from '../data/mockData';
-import { dashboard } from '../lib/api';
+import {
+  dashboard,
+  organizations,
+  type OrganizationSummary,
+  type SuperAdminDashboardStats,
+} from '../lib/api';
 import { useAuth } from '../context/useAuth';
-import { useNavigate } from 'react-router-dom';
 
-const recentActivity = [
-  { text: 'Leave request approved', sub: 'Sarah Chen', time: '2 min ago', dot: 'bg-teal-500' },
-  { text: 'New employee onboarded', sub: 'Tom Brown - Sales', time: '1 hr ago', dot: 'bg-blue-500' },
-  { text: 'Payroll processed', sub: 'April 2026 – 8 employees', time: '3 hrs ago', dot: 'bg-purple-500' },
-  { text: 'Overtime alert', sub: 'David Park – 11.75h today', time: '5 hrs ago', dot: 'bg-amber-500' },
-];
+function normalizeSuperAdminStats(data: unknown): SuperAdminDashboardStats | null {
+  if (!data || typeof data !== 'object') return null;
+
+  const raw = data as Record<string, unknown>;
+  const totalOrganizations =
+    typeof raw.totalOrganizations === 'number'
+      ? raw.totalOrganizations
+      : typeof raw.totalOrgs === 'number'
+        ? raw.totalOrgs
+        : null;
+  const totalEmployees = typeof raw.totalEmployees === 'number' ? raw.totalEmployees : null;
+  const totalHRAdmins = typeof raw.totalHRAdmins === 'number' ? raw.totalHRAdmins : null;
+
+  if (totalOrganizations === null || totalEmployees === null || totalHRAdmins === null) {
+    return null;
+  }
+
+  return {
+    isSuperAdminOverview: true,
+    totalOrganizations,
+    totalEmployees,
+    totalHRAdmins,
+    averageEmployeesPerOrg:
+      typeof raw.averageEmployeesPerOrg === 'number'
+        ? raw.averageEmployeesPerOrg
+        : totalOrganizations > 0
+          ? Math.round(totalEmployees / totalOrganizations)
+          : 0,
+    organizationsByPlan: Array.isArray(raw.organizationsByPlan)
+      ? (raw.organizationsByPlan as SuperAdminDashboardStats['organizationsByPlan'])
+      : [],
+    recentOrganizations: Array.isArray(raw.recentOrganizations)
+      ? (raw.recentOrganizations as SuperAdminDashboardStats['recentOrganizations'])
+      : [],
+    recentActivity: Array.isArray(raw.recentActivity)
+      ? (raw.recentActivity as SuperAdminDashboardStats['recentActivity'])
+      : [],
+  };
+}
+
+function buildStatsFromOrganizations(
+  orgs: OrganizationSummary[],
+  recentActivity: SuperAdminDashboardStats['recentActivity'] = []
+): SuperAdminDashboardStats {
+  const totalOrganizations = orgs.length;
+  const totalEmployees = orgs.reduce((sum, org) => sum + org._count.employees, 0);
+  const totalHRAdmins = orgs.reduce((sum, org) => sum + org._count.users, 0);
+
+  const planCounts = orgs.reduce<Record<'FREE' | 'PRO' | 'ENTERPRISE', number>>(
+    (acc, org) => {
+      acc[org.plan] += 1;
+      return acc;
+    },
+    { FREE: 0, PRO: 0, ENTERPRISE: 0 }
+  );
+
+  return {
+    isSuperAdminOverview: true,
+    totalOrganizations,
+    totalEmployees,
+    totalHRAdmins,
+    averageEmployeesPerOrg:
+      totalOrganizations > 0 ? Math.round(totalEmployees / totalOrganizations) : 0,
+    organizationsByPlan: (Object.entries(planCounts) as Array<
+      ['FREE' | 'PRO' | 'ENTERPRISE', number]
+    >)
+      .filter(([, count]) => count > 0)
+      .map(([plan, count]) => ({ plan, count })),
+    recentOrganizations: [...orgs]
+      .sort(
+        (a, b) =>
+          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      )
+      .slice(0, 6)
+      .map((org) => ({
+        id: org.id,
+        name: org.name,
+        slug: org.slug,
+        plan: org.plan,
+        createdAt: org.createdAt,
+        employeeCount: org._count.employees,
+        hrAdminCount: org._count.users,
+      })),
+    recentActivity,
+  };
+}
 
 export default function Dashboard() {
   const { user } = useAuth();
-  const navigate = useNavigate();
-  const [stats, setStats] = useState<any>(null);
+  const [stats, setStats] = useState<SuperAdminDashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     async function fetchStats() {
       try {
-        const data = await dashboard.stats();
-        setStats(data);
+        const [statsResult, orgsResult] = await Promise.allSettled([
+          dashboard.stats(),
+          organizations.list(),
+        ]);
+
+        const normalized =
+          statsResult.status === 'fulfilled'
+            ? normalizeSuperAdminStats(statsResult.value)
+            : null;
+
+        if (orgsResult.status === 'fulfilled') {
+          setStats(
+            buildStatsFromOrganizations(
+              orgsResult.value,
+              normalized?.recentActivity ?? []
+            )
+          );
+          setError('');
+          return;
+        }
+
+        if (normalized) {
+          setStats(normalized);
+          setError('');
+          return;
+        }
+
+        setError('Failed to load dashboard');
       } catch (err) {
-        console.error('Failed to fetch dashboard stats:', err);
+        setError(err instanceof Error ? err.message : 'Failed to load dashboard');
       } finally {
         setLoading(false);
       }
     }
-    fetchStats();
+
+    void fetchStats();
   }, []);
 
-  // SUPER_ADMIN overview (no org assigned)
-  if (stats?.isSuperAdminOverview) {
-    return (
-      <PageWrapper>
-        <div className="mb-6">
-          <h1 className="text-slate-900 text-2xl font-bold">Dashboard</h1>
-          <p className="text-slate-500 text-sm mt-0.5">
-            Welcome back, {user?.name}. Manage your organizations from here.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 mb-6">
-          <StatCard
-            gradient
-            title="Total Organizations"
-            value={stats.totalOrgs}
-            subtitle="Active organizations"
-            icon={<Building2 size={18} />}
-          />
-          <StatCard
-            title="Total Employees"
-            value={stats.totalEmployees}
-            subtitle="Across all organizations"
-            iconBg="bg-blue-50"
-            icon={<Users size={18} className="text-blue-600" />}
-          />
-          <StatCard
-            title="HR Admins"
-            value={stats.totalHRAdmins}
-            subtitle="System-wide"
-            iconBg="bg-purple-50"
-            icon={<UserPlus size={18} className="text-purple-600" />}
-          />
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-xl p-12 text-center">
-          <Building2 size={48} className="mx-auto text-slate-300 mb-4" />
-          <h3 className="text-slate-800 font-semibold text-lg mb-2">
-            {stats.totalOrgs === 0 ? 'No organizations yet' : 'Quick Actions'}
-          </h3>
-          <p className="text-slate-500 text-sm mb-6">
-            {stats.totalOrgs === 0
-              ? 'Create your first organization to get started'
-              : 'Manage organizations, assign HR admins, and monitor activity'}
-          </p>
-          <button
-            onClick={() => navigate('/organizations')}
-            className="inline-flex items-center gap-2 px-6 py-3 bg-teal-500 hover:bg-teal-600 text-white font-semibold text-sm rounded-lg"
-          >
-            <Building2 size={16} />
-            {stats.totalOrgs === 0 ? 'Create Organization' : 'View Organizations'}
-          </button>
-        </div>
-      </PageWrapper>
-    );
-  }
+  const planData =
+    stats?.organizationsByPlan.map((entry) => ({
+      ...entry,
+      label: entry.plan.replace('_', ' '),
+    })) ?? [];
 
   if (loading) {
     return (
@@ -104,106 +162,142 @@ export default function Dashboard() {
     );
   }
 
-  const presentToday = attendanceRecords.filter(r => ['Present', 'Late', 'Half Day'].includes(r.status)).length;
-  const pendingLeaves = leaveRequests.filter(r => r.status === 'Pending').length;
-
   return (
     <PageWrapper>
       <div className="mb-6">
         <h1 className="text-slate-900 text-2xl font-bold">Dashboard</h1>
-        <p className="text-slate-500 text-sm mt-0.5">Welcome back, John. Here's your team overview.</p>
+        <p className="text-slate-500 text-sm mt-0.5">
+          Welcome back, {user?.name}. Here is your platform-wide TeamOps overview.
+        </p>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6 stagger-children">
-        <StatCard gradient title="Total Employees" value="150" subtitle="+5 this month"
-          icon={<Users size={18} />} />
-        <StatCard title="Present Today" value={142} subtitle="94.7% attendance"
-          subtitleColor="text-teal-600" iconBg="bg-blue-50" icon={<Clock size={18} className="text-blue-600" />} />
-        <StatCard title="Pending Leaves" value={pendingLeaves} subtitle={`${pendingLeaves} urgent`}
-          subtitleColor="text-amber-600" iconBg="bg-amber-50" icon={<CalendarDays size={18} className="text-amber-600" />} />
-        <StatCard title="Payroll This Month" value="$268K" subtitle="+4.8% vs last month"
-          subtitleColor="text-teal-600" iconBg="bg-green-50" icon={<DollarSign size={18} className="text-green-600" />} />
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6 section-enter">
-        <div className="lg:col-span-2 bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <p className="text-slate-800 font-semibold">Payroll Trend</p>
-              <p className="text-slate-400 text-xs">Monthly payroll expenditure</p>
-            </div>
-            <span className="text-teal-600 text-sm font-medium">▲+4.8%</span>
-          </div>
-          <ResponsiveContainer width="100%" height={180}>
-            <AreaChart data={payrollTrend}>
-              <defs>
-                <linearGradient id="payGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#14b8a6" stopOpacity={0.15} />
-                  <stop offset="95%" stopColor="#14b8a6" stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-              <XAxis dataKey="month" tick={{ fill: '#94a3b8', fontSize: 11 }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fill: '#94a3b8', fontSize: 11 }} axisLine={false} tickLine={false} tickFormatter={v => `$${v / 1000}K`} />
-              <Tooltip contentStyle={{ backgroundColor: '#fff', border: '1px solid #e2e8f0', borderRadius: 8, boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }} labelStyle={{ color: '#0f172a' }} formatter={(v) => [`$${((v as number) / 1000).toFixed(0)}K`, 'Payroll']} />
-              <Area type="monotone" dataKey="amount" stroke="#14b8a6" strokeWidth={2} fill="url(#payGrad)" />
-            </AreaChart>
-          </ResponsiveContainer>
+      {error && !stats && (
+        <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {error}
         </div>
+      )}
 
-        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
+        <StatCard
+          gradient
+          title="Total Organizations"
+          value={stats?.totalOrganizations ?? 0}
+          subtitle="All tenants on the platform"
+          icon={<Building2 size={18} />}
+        />
+        <StatCard
+          title="Total Employees"
+          value={stats?.totalEmployees ?? 0}
+          subtitle="Across all organizations"
+          iconBg="bg-blue-50"
+          icon={<Users size={18} className="text-blue-600" />}
+        />
+        <StatCard
+          title="HR Admins"
+          value={stats?.totalHRAdmins ?? 0}
+          subtitle="Tenant operators with access"
+          iconBg="bg-purple-50"
+          icon={<UserPlus size={18} className="text-purple-600" />}
+        />
+        <StatCard
+          title="Avg Employees / Org"
+          value={stats?.averageEmployeesPerOrg ?? 0}
+          subtitle="Average tenant size"
+          iconBg="bg-emerald-50"
+          icon={<Layers3 size={18} className="text-emerald-600" />}
+        />
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
+        <div className="lg:col-span-2 bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
           <div className="mb-4">
-            <p className="text-slate-800 font-semibold">Weekly Attendance</p>
-            <p className="text-slate-400 text-xs">This week's breakdown</p>
+            <p className="text-slate-800 font-semibold">Organizations by Plan</p>
+            <p className="text-slate-400 text-xs">Distribution of tenant subscriptions</p>
           </div>
-          <ResponsiveContainer width="100%" height={180}>
-            <BarChart data={weeklyAttendance} barCategoryGap="35%">
+          <ResponsiveContainer width="100%" height={220}>
+            <BarChart data={planData} barCategoryGap="35%">
               <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-              <XAxis dataKey="day" tick={{ fill: '#94a3b8', fontSize: 11 }} axisLine={false} tickLine={false} />
-              <YAxis hide />
-              <Tooltip contentStyle={{ backgroundColor: '#fff', border: '1px solid #e2e8f0', borderRadius: 8 }} labelStyle={{ color: '#0f172a' }} />
-              <Bar dataKey="present" fill="#14b8a6" radius={[3, 3, 0, 0]} name="Present" />
-              <Bar dataKey="absent" fill="#ef4444" radius={[3, 3, 0, 0]} name="Absent" />
+              <XAxis dataKey="label" tick={{ fill: '#94a3b8', fontSize: 11 }} axisLine={false} tickLine={false} />
+              <YAxis allowDecimals={false} tick={{ fill: '#94a3b8', fontSize: 11 }} axisLine={false} tickLine={false} />
+              <Tooltip contentStyle={{ backgroundColor: '#fff', border: '1px solid #e2e8f0', borderRadius: 8 }} />
+              <Bar dataKey="count" fill="#14b8a6" radius={[6, 6, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>
+        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
+          <div className="mb-4">
+            <p className="text-slate-800 font-semibold">Recent Organizations</p>
+            <p className="text-slate-400 text-xs">Newest tenants added to TeamOps</p>
+          </div>
+          <div className="space-y-3">
+            {stats?.recentOrganizations.length ? (
+              stats.recentOrganizations.map((org) => (
+                <div key={org.id} className="rounded-xl border border-slate-200 p-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-slate-800 text-sm font-semibold truncate">{org.name}</p>
+                      <p className="text-slate-400 text-xs">/{org.slug}</p>
+                    </div>
+                    <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700">
+                      {org.plan}
+                    </span>
+                  </div>
+                  <div className="mt-3 flex items-center gap-3 text-xs text-slate-500">
+                    <span>{org.employeeCount} employees</span>
+                    <span>{org.hrAdminCount} HR admins</span>
+                  </div>
+                </div>
+              ))
+            ) : (
+              <p className="text-sm text-slate-500">No organizations yet.</p>
+            )}
+          </div>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 section-enter">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
           <p className="text-slate-800 font-semibold mb-1">Recent Activity</p>
-          <p className="text-slate-400 text-xs mb-4">Latest actions across the system</p>
+          <p className="text-slate-400 text-xs mb-4">Latest cross-organization activity</p>
           <div className="space-y-4">
-            {recentActivity.map((a, i) => (
-              <div key={i} className="flex items-start gap-3">
-                <div className={`w-2 h-2 rounded-full mt-1.5 flex-shrink-0 ${a.dot}`} />
-                <div className="flex-1 min-w-0">
-                  <p className="text-slate-700 text-sm">{a.text}</p>
-                  <p className="text-slate-400 text-xs">{a.sub}</p>
+            {stats?.recentActivity.length ? (
+              stats.recentActivity.map((activity) => (
+                <div key={activity.id} className="flex items-start gap-3">
+                  <div className="mt-1.5 h-2 w-2 flex-shrink-0 rounded-full bg-teal-500" />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-slate-700 text-sm">{activity.action}</p>
+                    <p className="text-slate-400 text-xs">
+                      {activity.org?.name ?? 'Platform'} • {activity.entity} • {activity.performedBy}
+                    </p>
+                    {activity.details && (
+                      <p className="mt-1 text-xs text-slate-500">{activity.details}</p>
+                    )}
+                  </div>
+                  <span className="text-slate-400 text-xs flex-shrink-0">
+                    {new Date(activity.createdAt).toLocaleDateString('en-US')}
+                  </span>
                 </div>
-                <span className="text-slate-400 text-xs flex-shrink-0">{a.time}</span>
-              </div>
-            ))}
+              ))
+            ) : (
+              <p className="text-sm text-slate-500">No recent activity available.</p>
+            )}
           </div>
         </div>
 
         <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
-          <p className="text-slate-800 font-semibold mb-1">Today's Overview</p>
-          <p className="text-slate-400 text-xs mb-4">Quick team snapshot</p>
+          <p className="text-slate-800 font-semibold mb-1">Super Admin Scope</p>
+          <p className="text-slate-400 text-xs mb-4">Platform responsibilities available in this account</p>
           <div className="space-y-3">
             {[
-              { label: 'Present', value: presentToday, color: 'text-teal-600', bar: 'bg-teal-500', pct: (presentToday / employees.length) * 100 },
-              { label: 'On Leave', value: employees.filter(e => e.status === 'On Leave').length, color: 'text-amber-600', bar: 'bg-amber-500', pct: (employees.filter(e => e.status === 'On Leave').length / employees.length) * 100 },
-              { label: 'Late Arrivals', value: attendanceRecords.filter(r => r.status === 'Late').length, color: 'text-orange-600', bar: 'bg-orange-500', pct: (attendanceRecords.filter(r => r.status === 'Late').length / employees.length) * 100 },
-              { label: 'Absent', value: attendanceRecords.filter(r => r.status === 'Absent').length, color: 'text-red-600', bar: 'bg-red-500', pct: (attendanceRecords.filter(r => r.status === 'Absent').length / employees.length) * 100 },
-            ].map(item => (
-              <div key={item.label}>
-                <div className="flex items-center justify-between mb-1">
-                  <span className="text-slate-500 text-sm">{item.label}</span>
-                  <span className={`text-sm font-semibold ${item.color}`}>{item.value}</span>
-                </div>
-                <div className="w-full bg-slate-100 rounded-full h-1.5">
-                  <div className={`h-1.5 rounded-full ${item.bar}`} style={{ width: `${Math.min(item.pct, 100)}%`, transition: 'width 0.6s ease' }} />
+              'Create and manage organizations',
+              'Assign HR admins to each organization',
+              'Monitor total tenant, employee, and admin counts',
+              'Review platform-wide activity across organizations',
+            ].map((item) => (
+              <div key={item} className="flex items-start gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-3">
+                <div className="mt-1 h-2 w-2 rounded-full bg-teal-500" />
+                <div className="flex-1 min-w-0">
+                  <p className="text-slate-700 text-sm">{item}</p>
                 </div>
               </div>
             ))}
