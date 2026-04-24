@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Plus, Building2, Users, UserPlus, Edit2 } from 'lucide-react';
 import { organizations } from '../lib/api';
-import { PageWrapper } from '../components/ui';
+import { Modal, PageWrapper } from '../components/ui';
+import { Sheet, SheetBody, SheetContent, SheetHeader } from '../components/ui/sheet';
 import { useAuth } from '../context/useAuth';
 
 interface Organization {
@@ -55,38 +56,6 @@ export default function Organizations() {
   useEffect(() => {
     void fetchOrganizations();
   }, [fetchOrganizations]);
-
-  useEffect(() => {
-    if (!showAssignModal) return;
-
-    const scrollY = window.scrollY;
-    const previousBodyOverflow = document.body.style.overflow;
-    const previousBodyPosition = document.body.style.position;
-    const previousBodyTop = document.body.style.top;
-    const previousBodyWidth = document.body.style.width;
-    const previousBodyLeft = document.body.style.left;
-    const previousBodyRight = document.body.style.right;
-    const previousHtmlOverflow = document.documentElement.style.overflow;
-
-    document.body.style.overflow = 'hidden';
-    document.body.style.position = 'fixed';
-    document.body.style.top = `-${scrollY}px`;
-    document.body.style.width = '100%';
-    document.body.style.left = '0';
-    document.body.style.right = '0';
-    document.documentElement.style.overflow = 'hidden';
-
-    return () => {
-      document.body.style.overflow = previousBodyOverflow;
-      document.body.style.position = previousBodyPosition;
-      document.body.style.top = previousBodyTop;
-      document.body.style.width = previousBodyWidth;
-      document.body.style.left = previousBodyLeft;
-      document.body.style.right = previousBodyRight;
-      document.documentElement.style.overflow = previousHtmlOverflow;
-      window.scrollTo({ top: scrollY });
-    };
-  }, [showAssignModal]);
 
   useEffect(() => {
     if (!error && !success) return;
@@ -287,173 +256,151 @@ export default function Organizations() {
       )}
 
       {/* Create Organization Modal */}
-      {showCreateModal && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/50 p-4 sm:p-6">
-          <div className="flex min-h-[calc(100dvh-2rem)] items-start justify-center sm:items-center">
-          <div className="w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-xl bg-white p-6">
-            <h2 className="text-xl font-bold text-slate-800 mb-4">Create Organization</h2>
-            <form onSubmit={handleCreateOrg} className="space-y-4">
-              <div>
-                <label className="block text-slate-600 text-sm font-medium mb-1.5">
-                  Organization Name
-                </label>
-                <input
-                  type="text"
-                  value={orgName}
-                  onChange={(e) => setOrgName(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 text-slate-800 text-sm rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400"
-                  placeholder="Acme Corporation"
-                  required
-                  disabled={creatingOrg}
-                />
-              </div>
+      <Modal
+        isOpen={showCreateModal}
+        onClose={() => {
+          if (creatingOrg) return;
+          setShowCreateModal(false);
+          setOrgName('');
+        }}
+        title="Create Organization"
+      >
+        <form onSubmit={handleCreateOrg} className="space-y-4">
+          <div>
+            <label className="block text-slate-600 text-sm font-medium mb-1.5">
+              Organization Name
+            </label>
+            <input
+              type="text"
+              value={orgName}
+              onChange={(e) => setOrgName(e.target.value)}
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 text-slate-800 text-sm rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400"
+              placeholder="Acme Corporation"
+              required
+              disabled={creatingOrg}
+            />
+          </div>
 
-              <div className="flex gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowCreateModal(false);
-                    setOrgName('');
-                  }}
-                  disabled={creatingOrg}
-                  className="flex-1 px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium text-sm rounded-lg"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={creatingOrg}
-                  className="flex-1 px-4 py-2.5 bg-teal-500 hover:bg-teal-600 disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold text-sm rounded-lg"
-                >
-                  {creatingOrg ? 'Creating...' : 'Create'}
-                </button>
-              </div>
-            </form>
+          <div className="flex gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => {
+                setShowCreateModal(false);
+                setOrgName('');
+              }}
+              disabled={creatingOrg}
+              className="flex-1 px-4 py-2.5 bg-slate-100 hover:bg-slate-200 disabled:opacity-60 disabled:cursor-not-allowed text-slate-700 font-medium text-sm rounded-lg"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={creatingOrg}
+              className="flex-1 px-4 py-2.5 bg-teal-500 hover:bg-teal-600 disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold text-sm rounded-lg"
+            >
+              {creatingOrg ? 'Creating...' : 'Create'}
+            </button>
           </div>
-          </div>
-        </div>
-      )}
+        </form>
+      </Modal>
 
       {/* Assign HR Admin Modal */}
-      {showAssignModal && (
-        <div className="fixed inset-0 z-50 overflow-hidden">
-          <button
-            type="button"
-            aria-label="Close invite drawer"
-            onClick={() => {
-              setShowAssignModal(null);
-              setHrFormData({ name: '', email: '', password: '' });
-            }}
-            className="absolute inset-0 bg-slate-950/55 backdrop-blur-[2px]"
+      <Sheet
+        open={Boolean(showAssignModal)}
+        onOpenChange={(open) => {
+          if (open) return;
+          if (assigningHr) return;
+          setShowAssignModal(null);
+          setHrFormData({ name: '', email: '', password: '' });
+        }}
+      >
+        <SheetContent>
+          <SheetHeader
+            title="Add a team member"
+            description="Give this person access to the selected organization. They will log in with a temporary password and change it on first sign-in."
+            badge={selectedOrg ? `Inviting HR for: ${selectedOrg.name}` : undefined}
           />
-          <div className="absolute right-0 inset-y-0 h-dvh w-full max-w-xl bg-white shadow-2xl border-l border-slate-200 flex flex-col overflow-hidden">
-            <div className="px-6 py-6 border-b border-slate-200 bg-gradient-to-r from-teal-50 via-white to-white">
-              <div className="flex items-start justify-between gap-4">
-                <div className="min-w-0">
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.3em] text-teal-600 mb-2">Invite HR Admin</p>
-                  <h2 className="text-2xl font-bold text-slate-900">Add a team member</h2>
-                  <p className="text-slate-500 text-sm mt-2 max-w-md">
-                    Give this person access to the selected organization. They will log in with a temporary password and change it on first sign-in.
+          <SheetBody className="overscroll-contain px-6 py-6">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (showAssignModal) {
+                  void handleAssignHR(showAssignModal);
+                }
+              }}
+              className="flex h-full min-h-full flex-col"
+            >
+              <div className="flex-1 space-y-4">
+                <div>
+                  <label className="block text-slate-600 text-sm font-medium mb-1.5">Name *</label>
+                  <input
+                    type="text"
+                    value={hrFormData.name}
+                    onChange={(e) => setHrFormData({ ...hrFormData, name: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 text-slate-800 text-sm rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400"
+                    placeholder="John Doe"
+                    required
+                    disabled={assigningHr}
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-slate-600 text-sm font-medium mb-1.5">Email *</label>
+                  <input
+                    type="email"
+                    value={hrFormData.email}
+                    onChange={(e) => setHrFormData({ ...hrFormData, email: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 text-slate-800 text-sm rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400"
+                    placeholder="john@company.com"
+                    required
+                    disabled={assigningHr}
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-slate-600 text-sm font-medium mb-1.5">
+                    Temporary Password *
+                  </label>
+                  <input
+                    type="password"
+                    value={hrFormData.password}
+                    onChange={(e) => setHrFormData({ ...hrFormData, password: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 text-slate-800 text-sm rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400"
+                    placeholder="Min 8 characters"
+                    minLength={8}
+                    required
+                    disabled={assigningHr}
+                  />
+                  <p className="text-slate-400 text-xs mt-1">
+                    They can log in once with this password and will be prompted to change it immediately.
                   </p>
                 </div>
+              </div>
+
+              <div className="mt-8 flex shrink-0 gap-3 border-t border-slate-200 bg-white pt-8">
                 <button
                   type="button"
                   onClick={() => {
                     setShowAssignModal(null);
                     setHrFormData({ name: '', email: '', password: '' });
                   }}
-                  className="w-10 h-10 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-500 text-xl leading-none shadow-sm"
+                  disabled={assigningHr}
+                  className="flex-1 px-4 py-3 bg-slate-100 hover:bg-slate-200 disabled:opacity-60 disabled:cursor-not-allowed text-slate-700 font-medium text-sm rounded-xl"
                 >
-                  ×
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={assigningHr}
+                  className="flex-1 px-4 py-3 bg-teal-500 hover:bg-teal-600 disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold text-sm rounded-xl shadow-sm"
+                >
+                  {assigningHr ? 'Sending...' : 'Send Invite'}
                 </button>
               </div>
-              {selectedOrg && (
-                <div className="mt-5 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-teal-50 border border-teal-100 text-teal-700 text-xs font-medium">
-                  Inviting HR for: {selectedOrg.name}
-                </div>
-              )}
-            </div>
-
-            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-6 py-6">
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  handleAssignHR(showAssignModal);
-                }}
-                className="flex h-full min-h-full flex-col"
-              >
-                <div className="flex-1 space-y-4">
-                  <div>
-                    <label className="block text-slate-600 text-sm font-medium mb-1.5">Name *</label>
-                    <input
-                      type="text"
-                      value={hrFormData.name}
-                      onChange={(e) => setHrFormData({ ...hrFormData, name: e.target.value })}
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 text-slate-800 text-sm rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400"
-                      placeholder="John Doe"
-                      required
-                      disabled={assigningHr}
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-slate-600 text-sm font-medium mb-1.5">Email *</label>
-                    <input
-                      type="email"
-                      value={hrFormData.email}
-                      onChange={(e) => setHrFormData({ ...hrFormData, email: e.target.value })}
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 text-slate-800 text-sm rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400"
-                      placeholder="john@company.com"
-                      required
-                      disabled={assigningHr}
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-slate-600 text-sm font-medium mb-1.5">
-                      Temporary Password *
-                    </label>
-                    <input
-                      type="password"
-                      value={hrFormData.password}
-                      onChange={(e) => setHrFormData({ ...hrFormData, password: e.target.value })}
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 text-slate-800 text-sm rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400"
-                      placeholder="Min 8 characters"
-                      minLength={8}
-                      required
-                      disabled={assigningHr}
-                    />
-                    <p className="text-slate-400 text-xs mt-1">
-                      They can log in once with this password and will be prompted to change it immediately.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="shrink-0 flex gap-3 pt-8 border-t border-slate-200 bg-white mt-8">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowAssignModal(null);
-                      setHrFormData({ name: '', email: '', password: '' });
-                    }}
-                    disabled={assigningHr}
-                    className="flex-1 px-4 py-3 bg-slate-100 hover:bg-slate-200 disabled:opacity-60 disabled:cursor-not-allowed text-slate-700 font-medium text-sm rounded-xl"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={assigningHr}
-                    className="flex-1 px-4 py-3 bg-teal-500 hover:bg-teal-600 disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold text-sm rounded-xl shadow-sm"
-                  >
-                    {assigningHr ? 'Sending...' : 'Send Invite'}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        </div>
-      )}
+            </form>
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
     </PageWrapper>
   );
 }

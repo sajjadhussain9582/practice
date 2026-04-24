@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
-import { Plus, MoreHorizontal, X, KeyRound, Building2 } from 'lucide-react';
+import { Plus, MoreHorizontal, KeyRound, Building2 } from 'lucide-react';
 import { employees as employeeApi } from '../lib/api';
 import type { Employee } from '../types';
 import { PageHeader, Badge, Avatar, Modal, PageWrapper } from '../components/ui';
@@ -220,11 +220,7 @@ export default function Employees() {
     createLogin: true,
   });
 
-  useEffect(() => {
-    void fetchEmployees();
-  }, [dept]);
-
-  async function fetchEmployees() {
+  const fetchEmployees = useCallback(async () => {
     try {
       setError('');
       setLoading(true);
@@ -237,7 +233,11 @@ export default function Employees() {
     } finally {
       setLoading(false);
     }
-  }
+  }, [dept]);
+
+  useEffect(() => {
+    void fetchEmployees();
+  }, [fetchEmployees]);
 
   const filtered = useMemo(() => {
     return employees.filter((emp) => {
@@ -386,19 +386,11 @@ export default function Employees() {
         )}
       </div>
 
-      {selected && (
-        <div className="fixed inset-0 z-50 overflow-y-auto p-4 sm:p-6">
-          <div className="absolute inset-0 bg-black/40" onClick={() => setSelected(null)} />
-          <div className="relative z-10 flex min-h-[calc(100dvh-2rem)] items-start justify-center sm:items-center">
-          <div className="relative w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-xl border border-slate-200 bg-white p-6 shadow-2xl">
-            <button
-              onClick={() => setSelected(null)}
-              className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 cursor-pointer"
-            >
-              <X size={18} />
-            </button>
-            <div className="flex flex-col items-center mb-6">
-              <div className="w-16 h-16 rounded-full bg-teal-100 text-teal-700 flex items-center justify-center text-2xl font-bold mb-3">
+      <Modal isOpen={Boolean(selected)} onClose={() => setSelected(null)} title="Employee Details">
+        {selected && (
+          <div>
+            <div className="mb-6 flex flex-col items-center">
+              <div className="mb-3 flex h-16 w-16 items-center justify-center rounded-full bg-teal-100 text-2xl font-bold text-teal-700">
                 {selected.avatar}
               </div>
               <p className="text-slate-900 font-semibold text-lg">{selected.name}</p>
@@ -420,9 +412,8 @@ export default function Employees() {
               ))}
             </div>
           </div>
-          </div>
-        </div>
-      )}
+        )}
+      </Modal>
 
       <Modal isOpen={showAdd} onClose={() => setShowAdd(false)} title="Add New Employee">
         <div className="mb-4 rounded-lg border border-teal-100 bg-teal-50 px-3 py-2 text-xs text-teal-700 flex items-center gap-2">

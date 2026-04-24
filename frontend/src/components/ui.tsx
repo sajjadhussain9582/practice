@@ -1,5 +1,12 @@
 import type { ReactNode } from 'react';
 import { clsx } from 'clsx';
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from './ui/dialog';
 
 
 export function PageWrapper({ children }: { children: ReactNode }) {
@@ -145,19 +152,14 @@ export function PageHeader({ title, subtitle, children, searchPlaceholder, searc
 export function Modal({ isOpen, onClose, title, children }: {
   isOpen: boolean; onClose: () => void; title: string; children: ReactNode;
 }) {
-  if (!isOpen) return null;
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto p-4 sm:p-6">
-      <div className="absolute inset-0 bg-slate-900/20 backdrop-blur-[2px] animate-[fadeIn_0.2s_ease]" onClick={onClose} />
-      <div className="relative z-10 flex min-h-[calc(100dvh-2rem)] items-start justify-center sm:items-center">
-        <div className="relative flex w-full max-w-lg max-h-[calc(100dvh-2rem)] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl animate-[fadeInUp_0.25s_ease]">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
-          <h2 className="text-slate-900 font-semibold text-base">{title}</h2>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-600 text-xl leading-none">&times;</button>
-        </div>
-        <div className="min-h-0 overflow-y-auto px-6 py-5">{children}</div>
-        </div>
-      </div>
-    </div>
+    <Dialog open={isOpen} onOpenChange={onClose}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+        </DialogHeader>
+        <DialogBody>{children}</DialogBody>
+      </DialogContent>
+    </Dialog>
   );
 }
