@@ -1,9 +1,10 @@
 /// <reference types="node" />
 import * as argon2 from 'argon2';
 import type { PrismaClient } from '@prisma/client';
+import { upsertSupabaseAuthUser } from '../src/lib/supabaseAdmin';
 
 export const SUPER_ADMIN_DEFAULT_EMAIL = 'admin@gmail.com';
-export const SUPER_ADMIN_DEFAULT_PASSWORD = '22332233';
+export const SUPER_ADMIN_DEFAULT_PASSWORD = 'superadmin12';
 
 /**
  * Ensures a single SUPER_ADMIN exists (Prisma). Optional env overrides:
@@ -14,6 +15,13 @@ export async function ensureSuperAdminUser(prisma: PrismaClient): Promise<void> 
   const password = process.env.SUPER_ADMIN_PASSWORD || SUPER_ADMIN_DEFAULT_PASSWORD;
   const name = process.env.SUPER_ADMIN_NAME || 'Super Admin';
   const passwordHash = await argon2.hash(password);
+
+  await upsertSupabaseAuthUser({
+    email,
+    password,
+    name,
+    role: 'SUPER_ADMIN',
+  });
 
   await prisma.user.upsert({
     where: { email },
@@ -36,5 +44,5 @@ export async function ensureSuperAdminUser(prisma: PrismaClient): Promise<void> 
   });
 
   console.log(`✅ Super admin upserted: ${email}`);
-  console.log('   Create the same email + password in Supabase → Authentication for app login.');
+  console.log(`   Password: ${password}`);
 }
