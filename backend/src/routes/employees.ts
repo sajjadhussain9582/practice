@@ -11,7 +11,7 @@ const router = Router();
 router.use(authenticate, requireOrgAccess);
 
 // ─── List employees ───────────────────────────────────────────────────────────
-router.get('/', requireRole('HR_ADMIN', 'SUPER_ADMIN'), async (req, res) => {
+router.get('/', requireRole('HR_ADMIN'), async (req, res) => {
   const { department, status, search } = req.query as Record<string, string>;
 
   const employees = await prisma.employee.findMany({
@@ -35,8 +35,8 @@ router.get('/', requireRole('HR_ADMIN', 'SUPER_ADMIN'), async (req, res) => {
 });
 
 // ─── Get single employee ──────────────────────────────────────────────────────
-router.get('/:id', async (req, res) => {
-  const { id } = req.params;
+router.get('/:id', requireRole('HR_ADMIN', 'EMPLOYEE'), async (req, res) => {
+  const id = typeof req.params.id === 'string' ? req.params.id : req.params.id[0];
 
   // Employees can only view their own profile
   if (req.user.role === 'EMPLOYEE' && req.user.employeeId !== id) {
@@ -58,7 +58,7 @@ router.get('/:id', async (req, res) => {
 });
 
 // ─── Create employee ──────────────────────────────────────────────────────────
-router.post('/', requireRole('HR_ADMIN', 'SUPER_ADMIN'), async (req, res) => {
+router.post('/', requireRole('HR_ADMIN'), async (req, res) => {
   const schema = z.object({
     name: z.string().min(2),
     email: z.string().email(),
@@ -155,7 +155,7 @@ router.post('/', requireRole('HR_ADMIN', 'SUPER_ADMIN'), async (req, res) => {
 });
 
 // ─── Update employee ──────────────────────────────────────────────────────────
-router.patch('/:id', requireRole('HR_ADMIN', 'SUPER_ADMIN'), async (req, res) => {
+router.patch('/:id', requireRole('HR_ADMIN'), async (req, res) => {
   const schema = z.object({
     name: z.string().min(2).optional(),
     phone: z.string().optional(),
@@ -215,7 +215,7 @@ router.patch('/:id', requireRole('HR_ADMIN', 'SUPER_ADMIN'), async (req, res) =>
 });
 
 // ─── Delete employee ──────────────────────────────────────────────────────────
-router.delete('/:id', requireRole('HR_ADMIN', 'SUPER_ADMIN'), async (req, res) => {
+router.delete('/:id', requireRole('HR_ADMIN'), async (req, res) => {
   const employeeId = typeof req.params.id === 'string' ? req.params.id : req.params.id[0];
   const employee = await prisma.employee.findFirst({
     where: { id: employeeId, orgId: req.user.orgId! },

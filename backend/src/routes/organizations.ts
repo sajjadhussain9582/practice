@@ -9,6 +9,19 @@ import { upsertSupabaseAuthUser } from '../lib/supabaseAdmin';
 
 const router = Router();
 
+function mapOrganizationSummary<T extends {
+  users: Array<unknown>;
+  _count: { employees: number };
+}>(org: T) {
+  return {
+    ...org,
+    _count: {
+      employees: org._count.employees,
+      users: org.users.length,
+    },
+  };
+}
+
 // All routes require authentication
 router.use(authenticate);
 
@@ -17,14 +30,17 @@ router.use(authenticate);
 // HR_ADMIN: sees only their assigned organization
 router.get('/my', async (req, res) => {
   if (req.user.role === 'SUPER_ADMIN') {
-
     const orgs = await prisma.organization.findMany({
       orderBy: { createdAt: 'desc' },
       include: {
-        _count: { select: { employees: true, users: true } },
+        users: {
+          where: { role: 'HR_ADMIN', isActive: true },
+          select: { id: true },
+        },
+        _count: { select: { employees: true } },
       },
     });
-    res.json(orgs);
+    res.json(orgs.map(mapOrganizationSummary));
   } else if (req.user.role === 'HR_ADMIN') {
     if (!req.user.orgId) {
       res.json([]);
@@ -33,10 +49,14 @@ router.get('/my', async (req, res) => {
     const org = await prisma.organization.findUnique({
       where: { id: req.user.orgId },
       include: {
-        _count: { select: { employees: true, users: true } },
+        users: {
+          where: { role: 'HR_ADMIN', isActive: true },
+          select: { id: true },
+        },
+        _count: { select: { employees: true } },
       },
     });
-    res.json(org ? [org] : []);
+    res.json(org ? [mapOrganizationSummary(org)] : []);
   } else {
     res.status(403).json({ error: 'Forbidden: insufficient permissions' });
   }
@@ -47,10 +67,14 @@ router.get('/', requireRole('SUPER_ADMIN'), async (_req, res) => {
   const orgs = await prisma.organization.findMany({
     orderBy: { createdAt: 'desc' },
     include: {
-      _count: { select: { employees: true, users: true } },
+      users: {
+        where: { role: 'HR_ADMIN', isActive: true },
+        select: { id: true },
+      },
+      _count: { select: { employees: true } },
     },
   });
-  res.json(orgs);
+  res.json(orgs.map(mapOrganizationSummary));
 });
 
 // ─── Get single organization ──────────────────────────────────────────────────

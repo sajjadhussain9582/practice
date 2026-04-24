@@ -9,6 +9,43 @@ import { upsertSupabaseAuthUser, verifySupabasePasswordLogin } from '../lib/supa
 
 const router = Router();
 
+function serializeUser(
+  user: {
+    id: string;
+    name: string;
+    email: string;
+    role: 'SUPER_ADMIN' | 'HR_ADMIN' | 'EMPLOYEE';
+    orgId: string | null;
+    employeeId: string | null;
+    mustResetPassword: boolean;
+    org: { id: string; name: string; slug: string } | null;
+  }
+) {
+  if (user.role === 'SUPER_ADMIN') {
+    return {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      orgId: null,
+      employeeId: null,
+      mustResetPassword: user.mustResetPassword,
+      org: null,
+    };
+  }
+
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    orgId: user.orgId,
+    employeeId: user.employeeId,
+    mustResetPassword: user.mustResetPassword,
+    org: user.org,
+  };
+}
+
 // ─── Login ────────────────────────────────────────────────────────────────────
 router.post('/login', async (req, res) => {
   const schema = z.object({
@@ -80,22 +117,13 @@ router.post('/login', async (req, res) => {
     userId: user.id,
     email: user.email,
     role: user.role,
-    orgId: user.orgId,
-    employeeId: user.employeeId,
+    orgId: user.role === 'SUPER_ADMIN' ? null : user.orgId,
+    employeeId: user.role === 'SUPER_ADMIN' ? null : user.employeeId,
   });
 
   res.json({
     token,
-    user: {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      orgId: user.orgId,
-      employeeId: user.employeeId,
-      mustResetPassword: user.mustResetPassword,
-      org: user.org,
-    },
+    user: serializeUser(user),
   });
 });
 
@@ -111,19 +139,10 @@ router.get('/me', authenticate, async (req, res) => {
     return;
   }
 
-  res.json({
-    id: user.id,
-    name: user.name,
-    email: user.email,
-    role: user.role,
-    orgId: user.orgId,
-    employeeId: user.employeeId,
-    mustResetPassword: user.mustResetPassword,
-    org: user.org,
-  });
+  res.json(serializeUser(user));
 });
 
-// ─── Select active organization for super admins ─────────────────────────────
+// ─── Select active organization for HR admins ─────────────────────────────────
 router.post('/select-organization', authenticate, async (req, res) => {
   const schema = z.object({
     orgId: z.string().min(1),
@@ -135,12 +154,12 @@ router.post('/select-organization', authenticate, async (req, res) => {
     return;
   }
 
-  if (req.user.role !== 'SUPER_ADMIN' && req.user.role !== 'HR_ADMIN') {
-    res.status(403).json({ error: 'Only staff admins can select an organization' });
+  if (req.user.role !== 'HR_ADMIN') {
+    res.status(403).json({ error: 'Only HR admins can select an organization' });
     return;
   }
 
-  if (req.user.role === 'HR_ADMIN' && req.user.orgId && req.user.orgId !== parsed.data.orgId) {
+  if (req.user.orgId && req.user.orgId !== parsed.data.orgId) {
     res.status(403).json({ error: 'HR admins can only select their assigned organization' });
     return;
   }
@@ -170,16 +189,7 @@ router.post('/select-organization', authenticate, async (req, res) => {
     performedBy: user.email,
   });
 
-  res.json({
-    id: user.id,
-    name: user.name,
-    email: user.email,
-    role: user.role,
-    orgId: user.orgId,
-    employeeId: user.employeeId,
-    mustResetPassword: user.mustResetPassword,
-    org: user.org,
-  });
+  res.json(serializeUser(user));
 });
 
 // ─── Change Password ──────────────────────────────────────────────────────────

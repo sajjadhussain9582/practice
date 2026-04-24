@@ -28,7 +28,7 @@ const leaveBalanceFieldByType: Record<LeaveTypeValue, LeaveBalanceField> = {
 };
 
 // ─── List all leave requests (HR Admin) ───────────────────────────────────────
-router.get('/', requireRole('HR_ADMIN', 'SUPER_ADMIN'), async (req, res) => {
+router.get('/', requireRole('HR_ADMIN'), async (req, res) => {
   const { status, employeeId } = req.query as Record<string, string>;
 
   const requests = await prisma.leaveRequest.findMany({
@@ -64,7 +64,7 @@ router.get('/balance/my', requireRole('EMPLOYEE'), async (req, res) => {
 });
 
 // ─── All leave balances (HR Admin) ────────────────────────────────────────────
-router.get('/balances', requireRole('HR_ADMIN', 'SUPER_ADMIN'), async (req, res) => {
+router.get('/balances', requireRole('HR_ADMIN'), async (req, res) => {
   const balances = await prisma.leaveBalance.findMany({
     where: { orgId: req.user.orgId! },
     include: {
@@ -75,7 +75,7 @@ router.get('/balances', requireRole('HR_ADMIN', 'SUPER_ADMIN'), async (req, res)
 });
 
 // ─── Submit leave request ─────────────────────────────────────────────────────
-router.post('/', async (req, res) => {
+router.post('/', requireRole('EMPLOYEE', 'HR_ADMIN'), async (req, res) => {
   const schema = z.object({
     type: z.enum(['ANNUAL_LEAVE', 'SICK_LEAVE', 'PERSONAL_LEAVE', 'MATERNITY_PATERNITY']),
     startDate: z.string(),
@@ -132,7 +132,7 @@ router.post('/', async (req, res) => {
 });
 
 // ─── Approve leave request ────────────────────────────────────────────────────
-router.patch('/:id/approve', requireRole('HR_ADMIN', 'SUPER_ADMIN'), async (req, res) => {
+router.patch('/:id/approve', requireRole('HR_ADMIN'), async (req, res) => {
   const requestId = typeof req.params.id === 'string' ? req.params.id : req.params.id[0];
   const request = await prisma.leaveRequest.findFirst({
     where: { id: requestId, orgId: req.user.orgId! },
@@ -176,7 +176,7 @@ router.patch('/:id/approve', requireRole('HR_ADMIN', 'SUPER_ADMIN'), async (req,
 });
 
 // ─── Reject leave request ─────────────────────────────────────────────────────
-router.patch('/:id/reject', requireRole('HR_ADMIN', 'SUPER_ADMIN'), async (req, res) => {
+router.patch('/:id/reject', requireRole('HR_ADMIN'), async (req, res) => {
   const { note } = req.body as { note?: string };
 
   const requestId = typeof req.params.id === 'string' ? req.params.id : req.params.id[0];

@@ -10,6 +10,18 @@ function isAppJwtPayload(decoded: jwt.JwtPayload): decoded is jwt.JwtPayload & J
   );
 }
 
+function normalizeUserScope(payload: JwtPayload): JwtPayload {
+  if (payload.role === 'SUPER_ADMIN') {
+    return {
+      ...payload,
+      orgId: null,
+      employeeId: null,
+    };
+  }
+
+  return payload;
+}
+
 async function prismaUserFromEmail(emailRaw: string | null | undefined): Promise<JwtPayload | null> {
   const email = typeof emailRaw === 'string' ? emailRaw.toLowerCase().trim() : null;
   if (!email) return null;
@@ -17,13 +29,13 @@ async function prismaUserFromEmail(emailRaw: string | null | undefined): Promise
   const user = await prisma.user.findUnique({ where: { email } });
   if (!user?.isActive) return null;
 
-  return {
+  return normalizeUserScope({
     userId: user.id,
     email: user.email,
     role: user.role,
     orgId: user.orgId,
     employeeId: user.employeeId,
-  };
+  });
 }
 
 /**
@@ -79,13 +91,13 @@ export async function resolveAccessToken(token: string): Promise<JwtPayload | nu
         });
 
         if (user?.isActive) {
-          return {
+          return normalizeUserScope({
             userId: user.id,
             email: user.email,
             role: user.role,
             orgId: user.orgId,
             employeeId: user.employeeId,
-          };
+          });
         }
       }
     } catch {

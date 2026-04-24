@@ -9,7 +9,7 @@ const router = Router();
 router.use(authenticate, requireOrgAccess);
 
 // ─── List documents (HR Admin sees all, Employee sees own + policies) ─────────
-router.get('/', async (req, res) => {
+router.get('/', requireRole('HR_ADMIN', 'EMPLOYEE'), async (req, res) => {
   const { category, employeeId } = req.query as Record<string, string>;
 
   const isEmployee = req.user.role === 'EMPLOYEE';
@@ -39,7 +39,7 @@ router.get('/', async (req, res) => {
 });
 
 // ─── Upload document (HR Admin) ───────────────────────────────────────────────
-router.post('/', requireRole('HR_ADMIN', 'SUPER_ADMIN'), async (req, res) => {
+router.post('/', requireRole('HR_ADMIN'), async (req, res) => {
   const schema = z.object({
     name: z.string().min(2),
     category: z.enum(['CONTRACTS', 'TAX_FORMS', 'IDENTITY', 'LEGAL', 'REVIEWS', 'POLICIES']),
@@ -77,7 +77,7 @@ router.post('/', requireRole('HR_ADMIN', 'SUPER_ADMIN'), async (req, res) => {
 });
 
 // ─── Delete document ──────────────────────────────────────────────────────────
-router.delete('/:id', requireRole('HR_ADMIN', 'SUPER_ADMIN'), async (req, res) => {
+router.delete('/:id', requireRole('HR_ADMIN'), async (req, res) => {
   const documentId = typeof req.params.id === 'string' ? req.params.id : req.params.id[0];
   const document = await prisma.document.findFirst({
     where: { id: documentId, orgId: req.user.orgId! },

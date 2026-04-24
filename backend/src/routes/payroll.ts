@@ -9,7 +9,7 @@ const router = Router();
 router.use(authenticate, requireOrgAccess);
 
 // ─── List payroll records (HR Admin) ─────────────────────────────────────────
-router.get('/', requireRole('HR_ADMIN', 'SUPER_ADMIN'), async (req, res) => {
+router.get('/', requireRole('HR_ADMIN'), async (req, res) => {
   const { month } = req.query as Record<string, string>;
 
   const records = await prisma.payrollRecord.findMany({
@@ -36,7 +36,7 @@ router.get('/my', requireRole('EMPLOYEE'), async (req, res) => {
 });
 
 // ─── Run payroll for the organization ────────────────────────────────────────
-router.post('/run', requireRole('HR_ADMIN', 'SUPER_ADMIN'), async (req, res) => {
+router.post('/run', requireRole('HR_ADMIN'), async (req, res) => {
   const schema = z.object({
     month: z.string().regex(/^\w+ \d{4}$/, 'Format: "April 2026"'),
   });
@@ -112,7 +112,7 @@ router.post('/run', requireRole('HR_ADMIN', 'SUPER_ADMIN'), async (req, res) => 
 });
 
 // ─── Update a single payroll record ──────────────────────────────────────────
-router.patch('/:id', requireRole('HR_ADMIN', 'SUPER_ADMIN'), async (req, res) => {
+router.patch('/:id', requireRole('HR_ADMIN'), async (req, res) => {
   const schema = z.object({
     baseSalary: z.number().positive().optional(),
     overtime: z.number().min(0).optional(),

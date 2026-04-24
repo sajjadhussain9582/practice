@@ -11,7 +11,7 @@ router.use(authenticate, requireOrgAccess);
 const todayDate = () => new Date(new Date().setHours(0, 0, 0, 0));
 
 // ─── List attendance (HR Admin view) ─────────────────────────────────────────
-router.get('/', requireRole('HR_ADMIN', 'SUPER_ADMIN'), async (req, res) => {
+router.get('/', requireRole('HR_ADMIN'), async (req, res) => {
   const { date, employeeId } = req.query as Record<string, string>;
 
   const records = await prisma.attendanceRecord.findMany({
@@ -40,7 +40,7 @@ router.get('/my', requireRole('EMPLOYEE'), async (req, res) => {
 });
 
 // ─── Today's status for an employee ──────────────────────────────────────────
-router.get('/today', async (req, res) => {
+router.get('/today', requireRole('EMPLOYEE', 'HR_ADMIN'), async (req, res) => {
   const employeeId = req.user.role === 'EMPLOYEE'
     ? req.user.employeeId!
     : (req.query.employeeId as string);
@@ -167,7 +167,7 @@ router.post('/clock-out', requireRole('EMPLOYEE'), async (req, res) => {
 });
 
 // ─── HR Admin manual update ───────────────────────────────────────────────────
-router.patch('/:id', requireRole('HR_ADMIN', 'SUPER_ADMIN'), async (req, res) => {
+router.patch('/:id', requireRole('HR_ADMIN'), async (req, res) => {
   const schema = z.object({
     clockIn: z.string().optional(),
     clockOut: z.string().optional(),

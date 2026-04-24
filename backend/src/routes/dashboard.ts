@@ -1,29 +1,81 @@
 import { Router } from 'express';
 import prisma from '../lib/prisma';
 import { authenticate } from '../middleware/authenticate';
-import { requireRole, requireOrgAccess } from '../middleware/roleGuard';
+import { requireRole } from '../middleware/roleGuard';
 
 const router = Router();
 router.use(authenticate);
+router.use((_req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store');
+  next();
+});
 
-// ─── HR Admin dashboard stats ─────────────────────────────────────────────────
+// ─── Super Admin / HR Admin dashboard stats ───────────────────────────────────
 router.get('/stats', requireRole('HR_ADMIN', 'SUPER_ADMIN'), async (req, res) => {
-  // SUPER_ADMIN without orgId should see all organizations overview
-  if (req.user.role === 'SUPER_ADMIN' && !req.user.orgId) {
+  if (req.user.role === 'SUPER_ADMIN') {
     const [
-      totalOrgs,
+      totalOrganizations,
       totalEmployees,
       totalHRAdmins,
+      organizationsByPlan,
+      recentOrganizationsRaw,
+      recentActivityRaw,
     ] = await Promise.all([
       prisma.organization.count(),
       prisma.employee.count(),
       prisma.user.count({ where: { role: 'HR_ADMIN' } }),
+      prisma.organization.groupBy({
+        by: ['plan'],
+        _count: { id: true },
+      }),
+      prisma.organization.findMany({
+        orderBy: { createdAt: 'desc' },
+        take: 6,
+        include: {
+          users: {
+            where: { role: 'HR_ADMIN', isActive: true },
+            select: { id: true },
+          },
+          _count: { select: { employees: true } },
+        },
+      }),
+      prisma.auditLog.findMany({
+        orderBy: { createdAt: 'desc' },
+        take: 8,
+        include: {
+          org: { select: { id: true, name: true, slug: true } },
+        },
+      }),
     ]);
 
     res.json({
-      totalOrgs,
+      totalOrganizations,
       totalEmployees,
       totalHRAdmins,
+      averageEmployeesPerOrg:
+        totalOrganizations > 0 ? Math.round(totalEmployees / totalOrganizations) : 0,
+      organizationsByPlan: organizationsByPlan.map((entry) => ({
+        plan: entry.plan,
+        count: entry._count.id,
+      })),
+      recentOrganizations: recentOrganizationsRaw.map((org) => ({
+        id: org.id,
+        name: org.name,
+        slug: org.slug,
+        plan: org.plan,
+        createdAt: org.createdAt,
+        employeeCount: org._count.employees,
+        hrAdminCount: org.users.length,
+      })),
+      recentActivity: recentActivityRaw.map((log) => ({
+        id: log.id,
+        action: log.action,
+        entity: log.entity,
+        details: log.details,
+        performedBy: log.performedBy,
+        createdAt: log.createdAt,
+        org: log.org,
+      })),
       isSuperAdminOverview: true,
     });
     return;
@@ -111,10 +163,11 @@ router.get('/my-stats', requireRole('EMPLOYEE'), async (req, res) => {
 
 // ─── Audit logs (HR Admin & Super Admin) ──────────────────────────────────────
 router.get('/audit-logs', requireRole('HR_ADMIN', 'SUPER_ADMIN'), async (req, res) => {
-  const orgId = req.user.orgId!;
-
   const logs = await prisma.auditLog.findMany({
-    where: { orgId },
+    where: req.user.role === 'SUPER_ADMIN' ? undefined : { orgId: req.user.orgId! },
+    include: req.user.role === 'SUPER_ADMIN'
+      ? { org: { select: { id: true, name: true, slug: true } } }
+      : undefined,
     orderBy: { createdAt: 'desc' },
     take: 50,
   });
