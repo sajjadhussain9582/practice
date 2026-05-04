@@ -1,9 +1,11 @@
 import { Worker, Job } from 'bullmq';
 import IORedis from 'ioredis';
-import { prisma } from '../../lib/prisma';
+import prisma from '../../lib/prisma';
 import { AttendanceEngine } from '../AttendanceEngine';
 
-const connection = new IORedis(process.env.REDIS_URL || 'redis://127.0.0.1:6379');
+const connection = new IORedis(process.env.REDIS_URL || 'redis://127.0.0.1:6379', {
+  maxRetriesPerRequest: null,
+});
 
 export interface AttendanceSyncJobPayload {
   deviceId: string;
@@ -51,18 +53,18 @@ export const attendanceWorker = new Worker('AttendanceSync', async (job: Job<Att
     const date = new Date(dateStr);
 
     try {
-      await AttendanceEngine.processDailyRecords(orgId, deviceUserId, date, logs);
-      
-      // Mark these processed
-      await prisma.attendanceLog.updateMany({
-        where: {
-           id: { in: logs.map(l => l.id) }
-        },
-        data: { processed: true }
-      });
+      const matched = await AttendanceEngine.processDailyRecords(orgId, deviceUserId, date, logs);
+
+      // Only mark logs processed when an employee match was found. Otherwise leave them
+      // as `processed: false` so they get retried after HR pairs the deviceUserId.
+      if (matched) {
+        await prisma.attendanceLog.updateMany({
+          where: { id: { in: logs.map(l => l.id) } },
+          data: { processed: true }
+        });
+      }
     } catch (e) {
       console.error(`Error processing logs for user ${deviceUserId} on ${dateStr}:`, e);
-      // Wait, V1 scope relies strictly on success logs mapping. We just log the error here.
     }
   }
   console.log(`Finished processing ${unprocessedLogs.length} logs for device ${deviceId}.`);

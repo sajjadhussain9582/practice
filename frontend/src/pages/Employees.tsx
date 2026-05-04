@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
-import { Plus, MoreHorizontal, KeyRound, Building2 } from 'lucide-react';
-import { employees as employeeApi, type EmployeeRecord } from '../lib/api';
+import { Plus, MoreHorizontal, KeyRound, Building2, Fingerprint } from 'lucide-react';
+import {
+  employees as employeeApi,
+  devices as deviceApi,
+  type EmployeeRecord,
+  type DeviceRecord,
+  type DeviceUser,
+} from '../lib/api';
 import type { Employee } from '../types';
 import { PageHeader, Badge, Avatar, Modal, PageWrapper } from '../components/ui';
 import { useAuth } from '../context/useAuth';
@@ -18,6 +24,8 @@ type AddEmployeeFormState = {
   salary: string;
   tempPassword: string;
   createLogin: boolean;
+  deviceId: string;
+  deviceUserId: string;
 };
 
 function mapEmployee(row: EmployeeRecord): Employee {
@@ -47,6 +55,7 @@ function mapEmployee(row: EmployeeRecord): Employee {
     avatar: initials || 'EM',
     salary: row.salary,
     managerId: row.managerId ?? undefined,
+    deviceUserId: row.deviceUserId ?? undefined,
   };
 }
 
@@ -61,6 +70,7 @@ function mapFormToPayload(form: AddEmployeeFormState) {
     salary: Number(form.salary),
     createLogin: form.createLogin,
     tempPassword: form.createLogin ? form.tempPassword : undefined,
+    deviceUserId: form.deviceUserId || undefined,
   };
 }
 
@@ -68,9 +78,17 @@ function mapFormToPayload(form: AddEmployeeFormState) {
 function AddEmployeeFormFields({
   form,
   setForm,
+  deviceList,
+  deviceUsers,
+  deviceUsersLoading,
+  deviceUsersError,
 }: {
   form: AddEmployeeFormState;
   setForm: Dispatch<SetStateAction<AddEmployeeFormState>>;
+  deviceList: DeviceRecord[];
+  deviceUsers: DeviceUser[];
+  deviceUsersLoading: boolean;
+  deviceUsersError: string;
 }) {
   const update = (key: keyof AddEmployeeFormState, value: string | boolean) => {
     setForm((prev) => ({ ...prev, [key]: value } as AddEmployeeFormState));
@@ -148,6 +166,61 @@ function AddEmployeeFormFields({
         </div>
       </div>
 
+      <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+        <div className="flex items-center gap-2 text-sm font-medium text-slate-700">
+          <Fingerprint size={14} className="text-teal-600" />
+          <span>Pair with biometric device (optional)</span>
+        </div>
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <label className="text-slate-500 text-xs mb-1 block">Biometric Device</label>
+            <select
+              value={form.deviceId}
+              onChange={(e) => {
+                update('deviceId', e.target.value);
+                update('deviceUserId', '');
+              }}
+              className="w-full bg-white border border-slate-200 text-slate-800 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400"
+            >
+              <option value="">— None —</option>
+              {deviceList.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name} ({d.ipAddress})
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="text-slate-500 text-xs mb-1 block">Device User ID</label>
+            <select
+              value={form.deviceUserId}
+              onChange={(e) => update('deviceUserId', e.target.value)}
+              disabled={!form.deviceId || deviceUsersLoading}
+              className="w-full bg-white border border-slate-200 text-slate-800 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400 disabled:opacity-60"
+            >
+              <option value="">
+                {!form.deviceId
+                  ? 'Pick a device first'
+                  : deviceUsersLoading
+                  ? 'Loading users...'
+                  : '— Not paired —'}
+              </option>
+              {deviceUsers.map((u) => (
+                <option key={u.uid} value={u.uid}>
+                  {u.uid}{u.name ? ` — ${u.name}` : ''}
+                </option>
+              ))}
+            </select>
+            {deviceUsersError && (
+              <p className="text-[11px] text-red-500 mt-1">{deviceUsersError}</p>
+            )}
+          </div>
+        </div>
+        <p className="text-[11px] text-slate-500">
+          Enroll the employee on the device first, then pick their UID here so attendance logs map to this profile.
+        </p>
+      </div>
+
       <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-4">
         <label className="flex items-center gap-2 cursor-pointer">
           <input
@@ -203,7 +276,13 @@ export default function Employees() {
     salary: '',
     tempPassword: '',
     createLogin: true,
+    deviceId: '',
+    deviceUserId: '',
   });
+  const [deviceList, setDeviceList] = useState<DeviceRecord[]>([]);
+  const [deviceUsers, setDeviceUsers] = useState<DeviceUser[]>([]);
+  const [deviceUsersLoading, setDeviceUsersLoading] = useState(false);
+  const [deviceUsersError, setDeviceUsersError] = useState('');
 
   const fetchEmployees = useCallback(async () => {
     try {
@@ -223,6 +302,30 @@ export default function Employees() {
   useEffect(() => {
     void fetchEmployees();
   }, [fetchEmployees]);
+
+  useEffect(() => {
+    if (!showAdd) return;
+    deviceApi.list()
+      .then(setDeviceList)
+      .catch(() => setDeviceList([]));
+  }, [showAdd]);
+
+  useEffect(() => {
+    if (!form.deviceId) {
+      setDeviceUsers([]);
+      setDeviceUsersError('');
+      return;
+    }
+    setDeviceUsersLoading(true);
+    setDeviceUsersError('');
+    deviceApi.getUsers(form.deviceId)
+      .then((res) => setDeviceUsers(res.users))
+      .catch((err: unknown) => {
+        setDeviceUsers([]);
+        setDeviceUsersError(err instanceof Error ? err.message : 'Could not reach device');
+      })
+      .finally(() => setDeviceUsersLoading(false));
+  }, [form.deviceId]);
 
   const filtered = useMemo(() => {
     return employees.filter((emp) => {
@@ -263,6 +366,8 @@ export default function Employees() {
         salary: '',
         tempPassword: '',
         createLogin: true,
+        deviceId: '',
+        deviceUserId: '',
       });
       setShowAdd(false);
       await fetchEmployees();
@@ -327,7 +432,7 @@ export default function Employees() {
             <table className="w-full min-w-[700px]">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50">
-                  {['Employee', 'Department', 'Role', 'Location', 'Status', 'Join Date', ''].map((h) => (
+                  {['Employee', 'Department', 'Role', 'Location', 'Status', 'Join Date', 'Device UID', ''].map((h) => (
                     <th
                       key={h}
                       className="text-left text-slate-500 text-xs font-semibold uppercase tracking-wider px-5 py-3.5"
@@ -352,6 +457,7 @@ export default function Employees() {
                     <td className="px-5 py-3.5 text-slate-500 text-sm">📍 {emp.location || '—'}</td>
                     <td className="px-5 py-3.5"><Badge status={emp.status} /></td>
                     <td className="px-5 py-3.5 text-slate-500 text-sm">{emp.joinDate}</td>
+                    <td className="px-5 py-3.5 text-slate-500 text-sm font-mono">{emp.deviceUserId ?? '—'}</td>
                     <td className="px-5 py-3.5">
                       <button
                         className="text-slate-400 hover:text-slate-600 cursor-pointer"
@@ -405,7 +511,14 @@ export default function Employees() {
           <Building2 size={14} />
           <span>Employee will be created in: <strong>{user?.org?.name ?? 'current organization'}</strong></span>
         </div>
-        <AddEmployeeFormFields form={form} setForm={setForm} />
+        <AddEmployeeFormFields
+          form={form}
+          setForm={setForm}
+          deviceList={deviceList}
+          deviceUsers={deviceUsers}
+          deviceUsersLoading={deviceUsersLoading}
+          deviceUsersError={deviceUsersError}
+        />
         <div className="flex justify-end gap-3 mt-5">
           <button
             onClick={() => setShowAdd(false)}

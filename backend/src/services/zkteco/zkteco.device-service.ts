@@ -2,8 +2,8 @@ import ZKLib from 'zkteco-js';
 import { subHours } from 'date-fns';
 
 export interface ZKTecoAttendance {
-  uid: string | number;
-  id: string | number;
+  uid: string;
+  id: string;
   state: number;
   timestamp: Date;
   type: number;
@@ -40,11 +40,32 @@ export class ZKTecoDeviceService {
     }
   }
 
+  public async getUsers(): Promise<Array<{ uid: string; name: string }>> {
+    try {
+      const result = await this.device.getUsers();
+      let users: any[] = [];
+
+      if (Array.isArray(result)) {
+        users = result;
+      } else if (result && typeof result === 'object' && Array.isArray(result.data)) {
+        users = result.data;
+      }
+
+      return users.map((u: any) => ({
+        uid: String(u.userId ?? u.uid ?? u.id ?? ''),
+        name: String(u.name ?? u.userName ?? '').trim(),
+      })).filter((u) => u.uid.length > 0);
+    } catch (error) {
+      console.error(`Failed to fetch users from device ${this.ip}:${this.port}:`, error);
+      throw error;
+    }
+  }
+
   public async getRecentAttendanceLogs(): Promise<ZKTecoAttendance[]> {
     try {
       const result = await this.device.getAttendances();
       let logs: any[] = [];
-      
+
       // Handle the different possible shapes of the zkteco-js response
       if (Array.isArray(result)) {
         logs = result;
@@ -58,26 +79,26 @@ export class ZKTecoDeviceService {
 
       // V1 MVP Safeguard: Fixed timeframe (last 48 hours only)
       const cutoffDate = subHours(new Date(), 48);
-      
+
       const recentLogs: ZKTecoAttendance[] = logs
         .map((log: any) => {
-          let timestamp = new Date();
-          // zkteco-js uses 'recordTime' or 'timestamp' typically. Fall back to raw just in case.
-          const dateVal = log.record_time || log.recordTime || log.timestamp;
-          if (dateVal) {
-             timestamp = new Date(dateVal);
-          }
-          
+          const dateVal = log.record_time ?? log.recordTime ?? log.timestamp;
+          const timestamp = dateVal ? new Date(dateVal) : new Date(NaN);
+
           return {
-            uid: log.uid || log.userId || log.id || '',
-            id: log.id || '',
-            state: log.state || 0,
-            timestamp: timestamp,
-            type: log.type || 0,
+            uid: String(log.user_id ?? log.uid ?? log.userId ?? log.id ?? ''),
+            id: String(log.sn ?? log.id ?? ''),
+            state: log.state ?? 0,
+            timestamp,
+            type: log.type ?? 0,
           };
         })
         .filter((log: ZKTecoAttendance) => {
-          return !isNaN(log.timestamp.getTime()) && log.timestamp >= cutoffDate;
+          if (log.uid.length === 0) return false;
+          if (isNaN(log.timestamp.getTime())) return false;
+          const year = log.timestamp.getUTCFullYear();
+          if (year < 2020 || year > 2030) return false;
+          return log.timestamp >= cutoffDate;
         });
 
       return recentLogs;

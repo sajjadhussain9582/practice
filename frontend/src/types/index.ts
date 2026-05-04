@@ -11,6 +11,7 @@ export interface Employee {
   avatar: string;
   salary: number;
   managerId?: string;
+  deviceUserId?: string;
 }
 
 export interface AttendanceRecord {

@@ -5,7 +5,7 @@ export class AttendanceEngine {
   /**
    * Evaluates the clock-in/out bounds based on a single-shift assumption
    */
-  public static async processDailyRecords(orgId: string, deviceUserId: string, date: Date, logs: any[]) {
+  public static async processDailyRecords(orgId: string, deviceUserId: string, date: Date, logs: any[]): Promise<boolean> {
     // 1. Resolve employee mapping
     const employee = await prisma.employee.findUnique({
       where: {
@@ -14,8 +14,8 @@ export class AttendanceEngine {
     });
 
     if (!employee) {
-      console.warn(`No employee mapping found for deviceUserId: ${deviceUserId} in org ${orgId}. Skipping attendance processing.`);
-      return;
+      console.warn(`No employee mapping found for deviceUserId: ${deviceUserId} in org ${orgId}. Leaving logs unprocessed for retry.`);
+      return false;
     }
 
     // 2. Identify the first and last log within the single-shift assumption
@@ -84,5 +84,7 @@ export class AttendanceEngine {
         }
       });
     }
+
+    return true;
   }
 }

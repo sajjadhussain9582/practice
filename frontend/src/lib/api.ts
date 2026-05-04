@@ -156,6 +156,7 @@ export interface EmployeeRecord {
   avatar?: string | null;
   salary: number;
   managerId?: string | null;
+  deviceUserId?: string | null;
   leaveBalance?: LeaveBalanceRecord | null;
 }
 
@@ -172,6 +173,25 @@ export interface EmployeePayload {
   createLogin?: boolean;
   tempPassword?: string;
   status?: 'ACTIVE' | 'INACTIVE' | 'ON_LEAVE';
+  deviceUserId?: string | null;
+}
+
+export interface DeviceRecord {
+  id: string;
+  orgId: string;
+  name: string;
+  ipAddress: string;
+  port: number;
+  status: 'ONLINE' | 'OFFLINE' | 'ERROR';
+  connectionMode: 'PULL';
+  lastSyncedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DeviceUser {
+  uid: string;
+  name: string;
 }
 
 export interface AttendanceRecordSummary {
@@ -396,6 +416,14 @@ export const documents = {
   upload: (data: DocumentPayload) =>
     request<DocumentRecord>('/api/documents', { method: 'POST', body: JSON.stringify(data) }),
   delete: (id: string) => request<{ message?: string }>(`/api/documents/${id}`, { method: 'DELETE' }),
+};
+
+// ─── Devices ──────────────────────────────────────────────────────────────────
+export const devices = {
+  list: () => request<DeviceRecord[]>('/api/devices'),
+  getUsers: (id: string) => request<{ users: DeviceUser[] }>(`/api/devices/${id}/users`),
+  sync: (id: string) =>
+    request<{ message: string }>(`/api/devices/${id}/sync`, { method: 'POST' }),
 };
 
 // ─── Dashboard ────────────────────────────────────────────────────────────────

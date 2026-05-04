@@ -4,31 +4,38 @@ import { ZKTecoDeviceService } from '../zkteco/zkteco.device-service';
 import { attendanceQueue } from '../queue/attendance-queue';
 
 export class SyncSchedulerService {
+  private static isRunning = false;
+
   public static start() {
     console.log('Starting SyncSchedulerService cron job...');
-    
+
     // Dynamic interval from environment, defaults to 10 minutes
     const interval = process.env.ATTENDANCE_SYNC_INTERVAL || '*/10 * * * *';
     console.log(`Scheduling SyncSchedulerService with interval: ${interval}`);
 
     cron.schedule(interval, async () => {
-       console.log('Running scheduled sync for all active devices...');
+       if (this.isRunning) {
+         console.log('Previous sync still running, skipping this tick.');
+         return;
+       }
+       this.isRunning = true;
        try {
          const devices = await prisma.device.findMany({
            where: { status: 'ONLINE', connectionMode: 'PULL' }
          });
+         console.log(`Cron tick: ${devices.length} active device(s) to sync.`);
 
          for (const device of devices) {
-           // Safeguard: Sync Isolation with try/catch
            try {
              await this.syncDevice(device);
            } catch (deviceError) {
              console.error(`Error syncing device ${device.id} (${device.ipAddress}):`, deviceError);
-             // One device failure will NOT break the rest
            }
          }
        } catch (err) {
          console.error('Fatal error in cron schedule:', err);
+       } finally {
+         this.isRunning = false;
        }
     });
   }
@@ -53,39 +60,31 @@ export class SyncSchedulerService {
       return;
     }
 
-    let insertedCount = 0;
-    
-    for (const log of logs) {
-       // Safeguard: DB-Level unique constraint will reject duplicates seamlessly
-       try {
-         await prisma.attendanceLog.create({
-           data: {
-             orgId: device.orgId,
-             deviceId: device.id,
-             deviceUserId: String(log.uid), 
-             timestamp: log.timestamp,
-             rawPayload: JSON.parse(JSON.stringify(log))
-           }
-         });
-         insertedCount++;
-       } catch (e: any) {
-         // Prisma unique constraint violation code is P2002
-         if (e.code === 'P2002') {
-           // Silently ignore duplicates
-         } else {
-           console.error(`Failed to insert log for ${log.uid} at ${log.timestamp}:`, e.message);
-         }
-       }
-    }
+    const { count: insertedCount } = await prisma.attendanceLog.createMany({
+      data: logs.map((log) => ({
+        orgId: device.orgId,
+        deviceId: device.id,
+        deviceUserId: String(log.uid),
+        timestamp: log.timestamp,
+        rawPayload: JSON.parse(JSON.stringify(log)),
+      })),
+      skipDuplicates: true,
+    });
 
     console.log(`Successfully imported ${insertedCount} NEW logs from device ${device.id}`);
-    
-    if (insertedCount > 0) {
+
+    // Enqueue worker if there are NEW logs OR any unprocessed leftovers from prior runs
+    // (e.g. logs whose deviceUserId wasn't paired to an employee yet).
+    const unprocessedCount = await prisma.attendanceLog.count({
+      where: { deviceId: device.id, processed: false }
+    });
+
+    if (insertedCount > 0 || unprocessedCount > 0) {
       await attendanceQueue.add('process-logs', {
         deviceId: device.id,
         orgId: device.orgId
       });
-      console.log(`Jobs added to Attendance Queue for device ${device.id}`);
+      console.log(`Job queued (new=${insertedCount}, unprocessed=${unprocessedCount}) for device ${device.id}`);
     }
   }
 }

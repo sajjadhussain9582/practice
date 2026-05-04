@@ -71,6 +71,7 @@ router.post('/', requireRole('HR_ADMIN'), async (req, res) => {
     managerId: z.string().optional(),
     createLogin: z.boolean().optional().default(false),
     tempPassword: z.string().min(8).optional(),
+    deviceUserId: z.string().min(1).optional(),
   });
 
   const parsed = schema.safeParse(req.body);
@@ -81,14 +82,23 @@ router.post('/', requireRole('HR_ADMIN'), async (req, res) => {
 
   const { createLogin, tempPassword, ...empData } = parsed.data;
 
-  const employee = await prisma.employee.create({
-    data: {
-      ...empData,
-      orgId: req.user.orgId!,
-      avatar: empData.name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase(),
-      joinDate: empData.joinDate ? new Date(empData.joinDate) : new Date(),
-    },
-  });
+  let employee;
+  try {
+    employee = await prisma.employee.create({
+      data: {
+        ...empData,
+        orgId: req.user.orgId!,
+        avatar: empData.name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase(),
+        joinDate: empData.joinDate ? new Date(empData.joinDate) : new Date(),
+      },
+    });
+  } catch (e: any) {
+    if (e.code === 'P2002' && Array.isArray(e.meta?.target) && e.meta.target.includes('deviceUserId')) {
+      res.status(409).json({ error: 'That device UID is already paired to another employee.' });
+      return;
+    }
+    throw e;
+  }
 
   // Create leave balance for the new employee
   await prisma.leaveBalance.create({
@@ -165,6 +175,7 @@ router.patch('/:id', requireRole('HR_ADMIN'), async (req, res) => {
     salary: z.number().positive().optional(),
     status: z.enum(['ACTIVE', 'INACTIVE', 'ON_LEAVE']).optional(),
     managerId: z.string().optional(),
+    deviceUserId: z.string().min(1).nullable().optional(),
   });
 
   const parsed = schema.safeParse(req.body);
@@ -183,10 +194,19 @@ router.patch('/:id', requireRole('HR_ADMIN'), async (req, res) => {
     return;
   }
 
-  const updated = await prisma.employee.update({
-    where: { id: employeeId },
-    data: parsed.data,
-  });
+  let updated;
+  try {
+    updated = await prisma.employee.update({
+      where: { id: employeeId },
+      data: parsed.data,
+    });
+  } catch (e: any) {
+    if (e.code === 'P2002' && Array.isArray(e.meta?.target) && e.meta.target.includes('deviceUserId')) {
+      res.status(409).json({ error: 'That device UID is already paired to another employee.' });
+      return;
+    }
+    throw e;
+  }
 
   const changes: string[] = [];
   if (parsed.data.salary && parsed.data.salary !== existing.salary) {
@@ -197,6 +217,9 @@ router.patch('/:id', requireRole('HR_ADMIN'), async (req, res) => {
   }
   if (parsed.data.department && parsed.data.department !== existing.department) {
     changes.push(`Department: ${existing.department} → ${parsed.data.department}`);
+  }
+  if (parsed.data.deviceUserId !== undefined && parsed.data.deviceUserId !== existing.deviceUserId) {
+    changes.push(`Device UID: ${existing.deviceUserId ?? '∅'} → ${parsed.data.deviceUserId ?? '∅'}`);
   }
 
   if (changes.length > 0) {

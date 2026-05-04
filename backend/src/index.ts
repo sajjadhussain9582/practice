@@ -12,6 +12,9 @@ import payrollRoutes from './routes/payroll';
 import leaveRoutes from './routes/leave';
 import documentRoutes from './routes/documents';
 import dashboardRoutes from './routes/dashboard';
+import deviceRoutes from './routes/device.routes';
+import { SyncSchedulerService } from './services/jobs/sync-scheduler.service';
+import './services/queue/attendance-worker';
 
 const app = express();
 const preferredPort = Number(process.env.PORT ?? 4000);
@@ -66,6 +69,7 @@ app.use('/api/payroll', payrollRoutes);
 app.use('/api/leave', leaveRoutes);
 app.use('/api/documents', documentRoutes);
 app.use('/api/dashboard', dashboardRoutes);
+app.use('/api/devices', deviceRoutes);
 
 // ─── 404 Handler ─────────────────────────────────────────────────────────────
 app.use((_req, res) => {
@@ -83,6 +87,10 @@ async function start() {
   try {
     await prisma.$connect();
     console.log('✅ Database connected');
+
+    if (process.env.AUTO_START_SCHEDULER === 'true') {
+      SyncSchedulerService.start();
+    }
 
     const server = http.createServer(app);
     const boundPort = await listenOnAvailablePort(server, preferredPort);
