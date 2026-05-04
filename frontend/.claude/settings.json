@@ -1,0 +1,16 @@
+{
+  "defaultFiles": [
+    ".claude/CLAUDE.md",
+    ".claude/skills/project-knowledge.md",
+    "src/lib/api.ts",
+    "src/App.tsx",
+    "src/context/AuthProvider.tsx"
+  ],
+  "contextHints": {
+    "src/pages/**": ["src/lib/api.ts", "src/context/useAuth.ts", "src/App.tsx"],
+    "src/pages/employee/**": ["src/components/EmployeeLayout.tsx", "src/components/EmployeeSidebar.tsx"],
+    "src/components/**": ["src/lib/api.ts", "src/context/useAuth.ts"],
+    "src/lib/api.ts": ["src/types/index.ts"],
+    "src/App.tsx": ["src/components/Layout.tsx", "src/components/EmployeeLayout.tsx"]
+  }
+}
