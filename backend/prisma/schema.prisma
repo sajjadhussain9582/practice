@@ -64,6 +64,16 @@ enum OrgPlan {
   ENTERPRISE
 }
 
+enum DeviceStatus {
+  ONLINE
+  OFFLINE
+  ERROR
+}
+
+enum ConnectionMode {
+  PULL
+}
+
 // ─── Organization (Tenant) ────────────────────────────────────────────────────
 
 model Organization {
@@ -84,6 +94,8 @@ model Organization {
   leaveBalances LeaveBalance[]
   documents     Document[]
   auditLogs     AuditLog[]
+  devices       Device[]
+  attendanceLogs AttendanceLog[]
 
   @@map("organizations")
 }
@@ -125,9 +137,10 @@ model Employee {
   location   String?
   status     EmployeeStatus @default(ACTIVE)
   joinDate   DateTime       @default(now())
-  avatar     String?
-  salary     Float
-  managerId  String?
+  avatar       String?
+  salary       Float
+  managerId    String?
+  deviceUserId String?
 
   user          User?
   attendance    AttendanceRecord[]
@@ -141,6 +154,7 @@ model Employee {
 
   @@index([orgId])
   @@index([orgId, department])
+  @@unique([orgId, deviceUserId])
   @@map("employees")
 }
 
@@ -278,4 +292,45 @@ model AuditLog {
   @@index([orgId])
   @@index([orgId, createdAt])
   @@map("audit_logs")
+}
+
+// ─── Biometric Devices & Raw Logs ──────────────────────────────────────────────
+
+model Device {
+  id             String         @id @default(cuid())
+  orgId          String
+  org            Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  name           String
+  ipAddress      String
+  port           Int            @default(4370)
+  connectionMode ConnectionMode @default(PULL)
+  lastSyncedAt   DateTime?
+  status         DeviceStatus   @default(ONLINE)
+
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  
+  attendanceLogs AttendanceLog[]
+
+  @@index([orgId])
+  @@map("devices")
+}
+
+model AttendanceLog {
+  id            String       @id @default(cuid())
+  orgId         String
+  org           Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  deviceId      String
+  device        Device       @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  deviceUserId  String
+  timestamp     DateTime
+  rawPayload    Json
+  processed     Boolean      @default(false)
+
+  createdAt     DateTime     @default(now())
+
+  @@unique([deviceId, deviceUserId, timestamp])
+  @@index([orgId, deviceUserId])
+  @@index([timestamp])
+  @@map("attendance_logs")
 }

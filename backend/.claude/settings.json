@@ -1,0 +1,13 @@
+{
+  "defaultFiles": [
+    ".claude/CLAUDE.md",
+    ".claude/skills/project-knowledge.md",
+    "prisma/schema.prisma",
+    "src/types/index.ts"
+  ],
+  "contextHints": {
+    "routes/**": ["src/middleware/authenticate.ts", "src/middleware/roleGuard.ts", "src/lib/audit.ts"],
+    "services/**": ["src/lib/prisma.ts", "src/types/index.ts"],
+    "prisma/**": ["prisma/schema.prisma"]
+  }
+}
