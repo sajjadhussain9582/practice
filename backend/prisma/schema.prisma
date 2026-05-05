@@ -86,15 +86,15 @@ model Organization {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  users         User[]
-  employees     Employee[]
-  attendance    AttendanceRecord[]
-  payroll       PayrollRecord[]
-  leaveRequests LeaveRequest[]
-  leaveBalances LeaveBalance[]
-  documents     Document[]
-  auditLogs     AuditLog[]
-  devices       Device[]
+  users          User[]
+  employees      Employee[]
+  attendance     AttendanceRecord[]
+  payroll        PayrollRecord[]
+  leaveRequests  LeaveRequest[]
+  leaveBalances  LeaveBalance[]
+  documents      Document[]
+  auditLogs      AuditLog[]
+  devices        Device[]
   attendanceLogs AttendanceLog[]
   shiftPolicies  ShiftPolicy[]
 
@@ -104,20 +104,20 @@ model Organization {
 // ─── User (Auth) ──────────────────────────────────────────────────────────────
 
 model User {
-  id                String   @id @default(cuid())
-  email             String   @unique
+  id                String        @id @default(cuid())
+  email             String        @unique
   passwordHash      String
   name              String
-  role              Role     @default(EMPLOYEE)
+  role              Role          @default(EMPLOYEE)
   orgId             String?
   org               Organization? @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  employeeId        String?  @unique
-  employee          Employee? @relation(fields: [employeeId], references: [id])
-  mustResetPassword Boolean  @default(false)
-  isActive          Boolean  @default(true)
+  employeeId        String?       @unique
+  employee          Employee?     @relation(fields: [employeeId], references: [id])
+  mustResetPassword Boolean       @default(false)
+  isActive          Boolean       @default(true)
   lastLoginAt       DateTime?
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
 
   @@index([orgId])
   @@index([role])
@@ -127,23 +127,23 @@ model User {
 // ─── Employee ─────────────────────────────────────────────────────────────────
 
 model Employee {
-  id         String         @id @default(cuid())
-  orgId      String
-  org        Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  name       String
-  email      String
-  phone      String?
-  department String
-  role       String
-  location   String?
-  status     EmployeeStatus @default(ACTIVE)
-  joinDate   DateTime       @default(now())
-  avatar       String?
-  salary       Float
-  managerId    String?
-  deviceUserId String?
+  id            String         @id @default(cuid())
+  orgId         String
+  org           Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  name          String
+  email         String
+  phone         String?
+  department    String
+  role          String
+  location      String?
+  status        EmployeeStatus @default(ACTIVE)
+  joinDate      DateTime       @default(now())
+  avatar        String?
+  salary        Float
+  managerId     String?
+  deviceUserId  String?
   shiftPolicyId String?
-  shiftPolicy   ShiftPolicy? @relation(fields: [shiftPolicyId], references: [id], onDelete: SetNull)
+  shiftPolicy   ShiftPolicy?   @relation(fields: [shiftPolicyId], references: [id], onDelete: SetNull)
 
   user          User?
   attendance    AttendanceRecord[]
@@ -155,9 +155,9 @@ model Employee {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  @@unique([orgId, deviceUserId])
   @@index([orgId])
   @@index([orgId, department])
-  @@unique([orgId, deviceUserId])
   @@map("employees")
 }
 
@@ -177,6 +177,8 @@ model AttendanceRecord {
   hours         Float?
   status        AttendanceStatus @default(PRESENT)
   overtime      Float            @default(0)
+  grossHours    Float? // raw clockIn→clockOut (hours)
+  breakHours    Float            @default(0) // deducted break (hours)
   notes         String?
   editedByHr    Boolean          @default(false)
 
@@ -191,16 +193,20 @@ model AttendanceRecord {
 // ─── Shift Policy ─────────────────────────────────────────────────────────────
 
 model ShiftPolicy {
-  id                       String   @id @default(cuid())
-  orgId                    String
-  org                      Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  name                     String
-  startTime                String   // "HH:MM" 24h local time
-  endTime                  String   // "HH:MM" 24h local time
-  graceMinutes             Int      @default(10)
-  halfDayThresholdMinutes  Int      @default(240)
-  timezone                 String   @default("Asia/Karachi")
-  isDefault                Boolean  @default(false)
+  id                      String       @id @default(cuid())
+  orgId                   String
+  org                     Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  name                    String
+  startTime               String // "HH:MM" 24h local time
+  endTime                 String // "HH:MM" 24h local time
+  graceMinutes            Int          @default(10)
+  halfDayThresholdMinutes Int          @default(240)
+  timezone                String       @default("Asia/Karachi")
+  isDefault               Boolean      @default(false)
+  breakMinutes            Int          @default(0) // minutes; 0 = no break
+  breakPolicy             String       @default("NONE") // NONE | FIXED_MINUTES | FIXED_WINDOW | FLEXIBLE
+  breakStartTime          String? // "HH:MM", required for FIXED_WINDOW
+  breakEndTime            String? // "HH:MM", required for FIXED_WINDOW
 
   employees  Employee[]
   attendance AttendanceRecord[]
@@ -240,17 +246,17 @@ model PayrollRecord {
 // ─── Leave ────────────────────────────────────────────────────────────────────
 
 model LeaveRequest {
-  id         String      @id @default(cuid())
+  id         String       @id @default(cuid())
   orgId      String
   org        Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   employeeId String
-  employee   Employee    @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  employee   Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   type       LeaveType
   startDate  DateTime
   endDate    DateTime
   days       Int
   reason     String?
-  status     LeaveStatus @default(PENDING)
+  status     LeaveStatus  @default(PENDING)
   reviewedBy String?
   reviewNote String?
 
@@ -338,9 +344,9 @@ model Device {
   lastSyncedAt   DateTime?
   status         DeviceStatus   @default(ONLINE)
 
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
-  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
   attendanceLogs AttendanceLog[]
 
   @@index([orgId])
@@ -348,17 +354,17 @@ model Device {
 }
 
 model AttendanceLog {
-  id            String       @id @default(cuid())
-  orgId         String
-  org           Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  deviceId      String
-  device        Device       @relation(fields: [deviceId], references: [id], onDelete: Cascade)
-  deviceUserId  String
-  timestamp     DateTime
-  rawPayload    Json
-  processed     Boolean      @default(false)
+  id           String       @id @default(cuid())
+  orgId        String
+  org          Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  deviceId     String
+  device       Device       @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  deviceUserId String
+  timestamp    DateTime
+  rawPayload   Json
+  processed    Boolean      @default(false)
 
-  createdAt     DateTime     @default(now())
+  createdAt DateTime @default(now())
 
   @@unique([deviceId, deviceUserId, timestamp])
   @@index([orgId, deviceUserId])

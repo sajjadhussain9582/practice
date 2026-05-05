@@ -10,6 +10,23 @@ router.use(authenticate, requireOrgAccess);
 
 const TIME_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
 
+const BREAK_POLICIES = ['NONE', 'FIXED_MINUTES', 'FIXED_WINDOW', 'FLEXIBLE'] as const;
+
+// Validates that FIXED_WINDOW has both breakStartTime and breakEndTime.
+function validateBreakWindow(
+  data: { breakPolicy?: string; breakStartTime?: string | null; breakEndTime?: string | null },
+  ctx: z.RefinementCtx,
+) {
+  if (data.breakPolicy === 'FIXED_WINDOW') {
+    if (!data.breakStartTime) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['breakStartTime'], message: 'Required when breakPolicy is FIXED_WINDOW' });
+    }
+    if (!data.breakEndTime) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['breakEndTime'], message: 'Required when breakPolicy is FIXED_WINDOW' });
+    }
+  }
+}
+
 const baseSchema = {
   name: z.string().min(1),
   startTime: z.string().regex(TIME_REGEX, 'Time must be HH:MM'),
@@ -18,9 +35,13 @@ const baseSchema = {
   halfDayThresholdMinutes: z.number().int().min(30).max(720).optional(),
   timezone: z.string().min(1).optional(),
   isDefault: z.boolean().optional(),
+  breakMinutes: z.number().int().min(0).max(240).optional(),
+  breakPolicy: z.enum(BREAK_POLICIES).optional(),
+  breakStartTime: z.string().regex(TIME_REGEX, 'Time must be HH:MM').nullable().optional(),
+  breakEndTime: z.string().regex(TIME_REGEX, 'Time must be HH:MM').nullable().optional(),
 };
 
-const createSchema = z.object(baseSchema);
+const createSchema = z.object(baseSchema).superRefine(validateBreakWindow);
 const updateSchema = z.object({
   name: baseSchema.name.optional(),
   startTime: baseSchema.startTime.optional(),
@@ -29,7 +50,11 @@ const updateSchema = z.object({
   halfDayThresholdMinutes: baseSchema.halfDayThresholdMinutes,
   timezone: baseSchema.timezone,
   isDefault: baseSchema.isDefault,
-});
+  breakMinutes: baseSchema.breakMinutes,
+  breakPolicy: baseSchema.breakPolicy,
+  breakStartTime: baseSchema.breakStartTime,
+  breakEndTime: baseSchema.breakEndTime,
+}).superRefine(validateBreakWindow);
 
 router.get('/', requireRole('HR_ADMIN', 'SUPER_ADMIN'), async (req, res) => {
   try {

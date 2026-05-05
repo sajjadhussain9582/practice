@@ -1,21 +1,8 @@
 import { addMinutes } from 'date-fns';
 import prisma from '../lib/prisma';
-import {
-  combineLocal,
-  diffHours,
-  localDayStart,
-  logicalDateKey,
-  nextDateKey,
-  round2,
-} from '../lib/datetime';
+import { combineLocal, localDayStart, logicalDateKey } from '../lib/datetime';
+import { calculateShiftHours, FALLBACK_SHIFT_CONFIG } from '../lib/shiftCalculator';
 
-const FALLBACK = {
-  startTime: '09:00',
-  endTime: '17:00',
-  graceMinutes: 10,
-  halfDayThresholdMinutes: 240,
-  timezone: 'Asia/Karachi',
-};
 
 export class AttendanceEngine {
   /**
@@ -45,11 +32,9 @@ export class AttendanceEngine {
       employee.shiftPolicy ??
       (await prisma.shiftPolicy.findFirst({ where: { orgId, isDefault: true } }));
 
-    const tz = policy?.timezone ?? FALLBACK.timezone;
-    const startTime = policy?.startTime ?? FALLBACK.startTime;
-    const endTime = policy?.endTime ?? FALLBACK.endTime;
-    const graceMinutes = policy?.graceMinutes ?? FALLBACK.graceMinutes;
-    const halfDayMinutes = policy?.halfDayThresholdMinutes ?? FALLBACK.halfDayThresholdMinutes;
+    const tz = policy?.timezone ?? FALLBACK_SHIFT_CONFIG.timezone;
+    const startTime = policy?.startTime ?? FALLBACK_SHIFT_CONFIG.startTime;
+    const graceMinutes = policy?.graceMinutes ?? 10;
 
     // Use the policy's timezone for day-keying — fixes the prior local-server-tz bug.
     const dateKey = logicalDateKey(logs[0].timestamp, tz);
@@ -64,18 +49,32 @@ export class AttendanceEngine {
     const isLate = clockIn > graceCutoff;
 
     let status: 'PRESENT' | 'LATE' | 'HALF_DAY' = isLate ? 'LATE' : 'PRESENT';
-    let hours: number | null = null;
+    let grossHours: number | null = null;
+    let breakHours = 0;
+    let hours: number | null = null; // net hours stored in the record
     let overtime = 0;
 
     if (clockOut) {
-      const h = diffHours(clockIn, clockOut);
-      hours = round2(h);
-      // If endTime < startTime (string compare valid for "HH:MM" 24h format),
-      // the shift crosses midnight — end is on the next calendar day.
-      const shiftEndDateKey = endTime < startTime ? nextDateKey(dateKey, tz) : dateKey;
-      const standard = diffHours(shiftStart, combineLocal(shiftEndDateKey, endTime, tz));
-      overtime = round2(Math.max(0, h - standard));
-      if (h * 60 < halfDayMinutes) status = 'HALF_DAY';
+      const policyConfig = {
+        startTime: policy?.startTime ?? FALLBACK_SHIFT_CONFIG.startTime,
+        endTime: policy?.endTime ?? FALLBACK_SHIFT_CONFIG.endTime,
+        halfDayThresholdMinutes: policy?.halfDayThresholdMinutes ?? FALLBACK_SHIFT_CONFIG.halfDayThresholdMinutes,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        breakMinutes: (policy as any)?.breakMinutes ?? 0,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        breakPolicy: (policy as any)?.breakPolicy ?? 'NONE',
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        breakStartTime: (policy as any)?.breakStartTime ?? null,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        breakEndTime: (policy as any)?.breakEndTime ?? null,
+        timezone: tz,
+      };
+      const calc = calculateShiftHours(clockIn, clockOut, policyConfig);
+      grossHours = calc.grossHours;
+      breakHours = calc.breakHours;
+      hours = calc.netHours;
+      overtime = calc.overtimeHours;
+      if (calc.isHalfDay) status = 'HALF_DAY';
     }
 
     const existing = await prisma.attendanceRecord.findFirst({
@@ -92,7 +91,7 @@ export class AttendanceEngine {
       if (existing.editedByHr) return true;
       await prisma.attendanceRecord.update({
         where: { id: existing.id },
-        data: { clockIn, clockOut, hours, overtime, status },
+        data: { clockIn, clockOut, grossHours, breakHours, hours, overtime, status },
       });
     } else {
       await prisma.attendanceRecord.create({
@@ -103,6 +102,8 @@ export class AttendanceEngine {
           date: recordDate,
           clockIn,
           clockOut,
+          grossHours,
+          breakHours,
           hours,
           overtime,
           status,

@@ -4,6 +4,7 @@ import prisma from '../lib/prisma';
 import { authenticate } from '../middleware/authenticate';
 import { requireRole, requireOrgAccess } from '../middleware/roleGuard';
 import { createAuditLog } from '../lib/audit';
+import { calculateShiftHours, FALLBACK_SHIFT_CONFIG, type ShiftBreakConfig } from '../lib/shiftCalculator';
 
 const router = Router();
 router.use(authenticate, requireOrgAccess);
@@ -146,29 +147,55 @@ router.post('/clock-out', requireRole('EMPLOYEE'), async (req, res) => {
     return;
   }
 
-  const ms = Math.max(0, now.getTime() - existing.clockIn!.getTime());
-  const hours = ms / 3600000;
-  const overtime = Math.max(0, hours - 8);
-  const hoursRounded = Math.round(hours * 100) / 100;
-  const overtimeRounded = Math.round(overtime * 100) / 100;
+  // Load employee's assigned shift policy (fall back to org default, then built-in fallback).
+  const emp = await prisma.employee.findFirst({
+    where: { id: employeeId, orgId: req.user.orgId! },
+    include: { shiftPolicy: true },
+  });
+  const rawPolicy = emp?.shiftPolicy
+    ?? await prisma.shiftPolicy.findFirst({ where: { orgId: req.user.orgId!, isDefault: true } });
+
+  const policyConfig: ShiftBreakConfig = rawPolicy
+    ? {
+        startTime: rawPolicy.startTime,
+        endTime: rawPolicy.endTime,
+        halfDayThresholdMinutes: rawPolicy.halfDayThresholdMinutes,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        breakMinutes: (rawPolicy as any).breakMinutes ?? 0,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        breakPolicy: (rawPolicy as any).breakPolicy ?? 'NONE',
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        breakStartTime: (rawPolicy as any).breakStartTime ?? null,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        breakEndTime: (rawPolicy as any).breakEndTime ?? null,
+        timezone: rawPolicy.timezone,
+      }
+    : FALLBACK_SHIFT_CONFIG;
+
+  const calc = calculateShiftHours(existing.clockIn!, now, policyConfig);
+
+  // Carry forward LATE status if set at clock-in; only override to HALF_DAY.
+  const newStatus = calc.isHalfDay ? 'HALF_DAY' : existing.status;
 
   const record = await prisma.attendanceRecord.update({
     where: { id: existing.id },
     data: {
       clockOut: now,
-      hours: hoursRounded,
-      overtime: overtimeRounded,
+      grossHours: calc.grossHours,
+      breakHours: calc.breakHours,
+      hours: calc.netHours,
+      overtime: calc.overtimeHours,
+      status: newStatus,
     },
   });
 
-  // Flag overtime to HR
-  if (overtime > 0) {
+  if (calc.overtimeHours > 0) {
     await createAuditLog({
       orgId: req.user.orgId!,
       action: 'Overtime flagged',
       entity: req.user.email,
       entityId: employeeId,
-      details: `${overtimeRounded.toFixed(2)}h overtime logged`,
+      details: `${calc.overtimeHours.toFixed(2)}h overtime logged`,
       performedBy: 'System',
     });
   }
@@ -216,21 +243,36 @@ router.patch('/:id', requireRole('HR_ADMIN'), async (req, res) => {
         : null
       : record.clockOut;
 
-  // Recompute hours and overtime if both bounds are set
+  // Recompute gross/break/net hours and overtime if both timestamps are present.
+  let grossHours: number | null = null;
+  let breakHours = 0;
   let hours: number | null = null;
   let overtime = 0;
+
   if (newClockIn && newClockOut) {
-    const h = Math.max(0, (newClockOut.getTime() - newClockIn.getTime()) / 3_600_000);
-    hours = Math.round(h * 100) / 100;
-    // Standard hours: derive from shift policy if available, fallback to 8h
-    const stdHours = record.shiftPolicy
-      ? (() => {
-          const [sH, sM] = record.shiftPolicy!.startTime.split(':').map(Number);
-          const [eH, eM] = record.shiftPolicy!.endTime.split(':').map(Number);
-          return ((eH * 60 + eM) - (sH * 60 + sM)) / 60;
-        })()
-      : 8;
-    overtime = Math.round(Math.max(0, h - stdHours) * 100) / 100;
+    const sp = record.shiftPolicy;
+    const hrPolicyConfig: ShiftBreakConfig = sp
+      ? {
+          startTime: sp.startTime,
+          endTime: sp.endTime,
+          halfDayThresholdMinutes: sp.halfDayThresholdMinutes,
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          breakMinutes: (sp as any).breakMinutes ?? 0,
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          breakPolicy: (sp as any).breakPolicy ?? 'NONE',
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          breakStartTime: (sp as any).breakStartTime ?? null,
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          breakEndTime: (sp as any).breakEndTime ?? null,
+          timezone: sp.timezone,
+        }
+      : FALLBACK_SHIFT_CONFIG;
+
+    const calc = calculateShiftHours(newClockIn, newClockOut, hrPolicyConfig);
+    grossHours = calc.grossHours;
+    breakHours = calc.breakHours;
+    hours = calc.netHours;
+    overtime = calc.overtimeHours;
   }
 
   const updated = await prisma.attendanceRecord.update({
@@ -240,6 +282,8 @@ router.patch('/:id', requireRole('HR_ADMIN'), async (req, res) => {
       ...(parsed.data.clockOut !== undefined ? { clockOut: newClockOut } : {}),
       ...(parsed.data.status ? { status: parsed.data.status } : {}),
       ...(parsed.data.notes !== undefined ? { notes: parsed.data.notes } : {}),
+      grossHours,
+      breakHours,
       hours,
       overtime,
       editedByHr: true,
