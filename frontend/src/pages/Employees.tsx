@@ -7,11 +7,13 @@ import {
   type Dispatch,
   type SetStateAction,
 } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   Building2,
   Eye,
   EyeOff,
   Fingerprint,
+  History,
   KeyRound,
   MoreHorizontal,
   Plus,
@@ -142,10 +144,12 @@ function ActionsMenu({
   onView,
   onEdit,
   onDelete,
+  onHistory,
 }: {
   onView: () => void;
   onEdit: () => void;
   onDelete: () => void;
+  onHistory: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -172,30 +176,27 @@ function ActionsMenu({
         <MoreHorizontal size={16} />
       </button>
       {open && (
-        <div className="absolute right-0 top-full mt-1 z-30 w-32 bg-white border border-slate-200 rounded-lg shadow-lg py-1">
+        <div className="absolute right-0 top-full mt-1 z-30 w-36 bg-white border border-slate-200 rounded-lg shadow-lg py-1">
           <button
-            onClick={() => {
-              setOpen(false);
-              onView();
-            }}
+            onClick={() => { setOpen(false); onView(); }}
             className="w-full px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 inline-flex items-center gap-2"
           >
             <ScanEye size={14} /> View
           </button>
           <button
-            onClick={() => {
-              setOpen(false);
-              onEdit();
-            }}
+            onClick={() => { setOpen(false); onEdit(); }}
             className="w-full px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 inline-flex items-center gap-2"
           >
             <Pencil size={14} /> Edit
           </button>
           <button
-            onClick={() => {
-              setOpen(false);
-              onDelete();
-            }}
+            onClick={() => { setOpen(false); onHistory(); }}
+            className="w-full px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 inline-flex items-center gap-2"
+          >
+            <History size={14} /> View History
+          </button>
+          <button
+            onClick={() => { setOpen(false); onDelete(); }}
             className="w-full px-3 py-2 text-left text-sm text-red-600 hover:bg-red-50 inline-flex items-center gap-2"
           >
             <Trash2 size={14} /> Delete
@@ -665,6 +666,7 @@ function Select({
 export default function Employees() {
   const { user } = useAuth();
   const toast = useToast();
+  const navigate = useNavigate();
 
   const [rows, setRows] = useState<EmployeeRecord[]>([]);
   const [search, setSearch] = useState("");
@@ -690,6 +692,12 @@ export default function Employees() {
   const [deviceUsersLoading, setDeviceUsersLoading] = useState(false);
   const [deviceUsersError, setDeviceUsersError] = useState("");
 
+  // Stable ref so toast identity changes never re-trigger fetchEmployees
+  const toastRef = useRef(toast);
+  useEffect(() => {
+    toastRef.current = toast;
+  });
+
   const fetchEmployees = useCallback(async () => {
     try {
       setLoading(true);
@@ -698,14 +706,14 @@ export default function Employees() {
       );
       setRows(data);
     } catch (err) {
-      toast(
+      toastRef.current(
         err instanceof Error ? err.message : "Failed to load employees",
         "error",
       );
     } finally {
       setLoading(false);
     }
-  }, [dept, toast]);
+  }, [dept]); // toast excluded — accessed via stable ref
 
   useEffect(() => {
     void fetchEmployees();
@@ -750,6 +758,8 @@ export default function Employees() {
   }, [activeDeviceId]);
 
   const filtered = useMemo(() => {
+    // When a drawer is open, skip filters so the background table stays populated
+    if (editing) return rows;
     return rows.filter((emp) => {
       const matchSearch =
         emp.name.toLowerCase().includes(search.toLowerCase()) ||
@@ -757,7 +767,7 @@ export default function Employees() {
       const matchDept = dept === "All Departments" || emp.department === dept;
       return matchSearch && matchDept;
     });
-  }, [rows, search, dept]);
+  }, [rows, search, dept, editing]);
 
   // ─── Create ────────────────────────────────────────────────────────────────
   async function handleAdd() {
@@ -850,6 +860,7 @@ export default function Employees() {
       toast("Employee updated.", "success");
       setEditing(null);
       setEditForm(null);
+      setSearch("");
       await fetchEmployees();
     } catch (err) {
       toast(
@@ -989,6 +1000,7 @@ export default function Employees() {
                         onView={() => setViewing(emp)}
                         onEdit={() => openEdit(emp)}
                         onDelete={() => openDelete(emp)}
+                        onHistory={() => navigate(`/employees/${emp.id}/history`)}
                       />
                     </td>
                   </tr>
@@ -1106,6 +1118,7 @@ export default function Employees() {
           if (!o) {
             setEditing(null);
             setEditForm(null);
+            setSearch("");
           }
         }}
       >
@@ -1142,6 +1155,7 @@ export default function Employees() {
               onClick={() => {
                 setEditing(null);
                 setEditForm(null);
+                setSearch("");
               }}
               className="px-4 py-2 text-sm text-slate-500 hover:text-slate-700"
             >

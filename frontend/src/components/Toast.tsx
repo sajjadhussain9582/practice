@@ -3,14 +3,15 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useState,
   type ReactNode,
-} from 'react';
-import { createPortal } from 'react-dom';
-import { CheckCircle2, XCircle, Info, X } from 'lucide-react';
-import { clsx } from 'clsx';
+} from "react";
+import { createPortal } from "react-dom";
+import { CheckCircle2, XCircle, Info, X } from "lucide-react";
+import { clsx } from "clsx";
 
-export type ToastType = 'success' | 'error' | 'info';
+export type ToastType = "success" | "error" | "info";
 
 interface ToastItem {
   id: number;
@@ -35,7 +36,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const toast = useCallback(
-    (message: string, type: ToastType = 'info') => {
+    (message: string, type: ToastType = "info") => {
       const id = nextId++;
       setToasts((prev) => [...prev, { id, message, type }]);
       window.setTimeout(() => dismiss(id), DEFAULT_DURATION_MS);
@@ -43,8 +44,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     [dismiss],
   );
 
+  const ctx = useMemo(() => ({ toast }), [toast]);
+
   return (
-    <ToastContext.Provider value={{ toast }}>
+    <ToastContext.Provider value={ctx}>
       {children}
       {createPortal(
         <div
@@ -62,7 +65,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   );
 }
 
-function ToastCard({ toast, onDismiss }: { toast: ToastItem; onDismiss: () => void }) {
+function ToastCard({
+  toast,
+  onDismiss,
+}: {
+  toast: ToastItem;
+  onDismiss: () => void;
+}) {
   const [entered, setEntered] = useState(false);
   useEffect(() => {
     const id = window.requestAnimationFrame(() => setEntered(true));
@@ -70,13 +79,15 @@ function ToastCard({ toast, onDismiss }: { toast: ToastItem; onDismiss: () => vo
   }, []);
 
   const palette = {
-    success: 'bg-white border-emerald-200 text-emerald-800',
-    error: 'bg-white border-red-200 text-red-800',
-    info: 'bg-white border-slate-200 text-slate-800',
+    success: "bg-white border-emerald-200 text-emerald-800",
+    error: "bg-white border-red-200 text-red-800",
+    info: "bg-white border-slate-200 text-slate-800",
   } as const;
 
   const icon = {
-    success: <CheckCircle2 size={18} className="text-emerald-500 mt-px shrink-0" />,
+    success: (
+      <CheckCircle2 size={18} className="text-emerald-500 mt-px shrink-0" />
+    ),
     error: <XCircle size={18} className="text-red-500 mt-px shrink-0" />,
     info: <Info size={18} className="text-slate-500 mt-px shrink-0" />,
   } as const;
@@ -85,9 +96,9 @@ function ToastCard({ toast, onDismiss }: { toast: ToastItem; onDismiss: () => vo
     <div
       role="status"
       className={clsx(
-        'pointer-events-auto flex items-start gap-2 min-w-[280px] max-w-md px-4 py-3 rounded-lg border shadow-lg text-sm transition-all duration-200',
+        "pointer-events-auto flex items-start gap-2 min-w-[280px] max-w-md px-4 py-3 rounded-lg border shadow-lg text-sm transition-all duration-200",
         palette[toast.type],
-        entered ? 'opacity-100 translate-x-0' : 'opacity-0 translate-x-2',
+        entered ? "opacity-100 translate-x-0" : "opacity-0 translate-x-2",
       )}
     >
       {icon[toast.type]}
@@ -106,6 +117,6 @@ function ToastCard({ toast, onDismiss }: { toast: ToastItem; onDismiss: () => vo
 
 export function useToast(): (message: string, type?: ToastType) => void {
   const ctx = useContext(ToastContext);
-  if (!ctx) throw new Error('useToast must be used within ToastProvider');
+  if (!ctx) throw new Error("useToast must be used within ToastProvider");
   return ctx.toast;
 }

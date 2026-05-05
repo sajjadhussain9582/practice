@@ -1,22 +1,22 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Plus, Pencil, Trash2, Star, Building2, Timer } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Plus, Pencil, Trash2, Star, Building2, Timer } from "lucide-react";
 import {
   shifts as shiftApi,
   type ShiftPolicyRecord,
   type ShiftPolicyPayload,
-} from '../lib/api';
-import { PageHeader, PageWrapper, Modal } from '../components/ui';
-import { useAuth } from '../context/useAuth';
+} from "../lib/api";
+import { PageHeader, PageWrapper, Modal } from "../components/ui";
+import { useAuth } from "../context/useAuth";
 
 const COMMON_TIMEZONES = [
-  'Asia/Karachi',
-  'Asia/Dubai',
-  'Asia/Kolkata',
-  'Asia/Singapore',
-  'Europe/London',
-  'America/New_York',
-  'America/Los_Angeles',
-  'UTC',
+  "Asia/Karachi",
+  "Asia/Dubai",
+  "Asia/Kolkata",
+  "Asia/Singapore",
+  "Europe/London",
+  "America/New_York",
+  "America/Los_Angeles",
+  "UTC",
 ];
 
 type FormState = {
@@ -30,12 +30,12 @@ type FormState = {
 };
 
 const emptyForm: FormState = {
-  name: '',
-  startTime: '09:00',
-  endTime: '17:00',
-  graceMinutes: '10',
-  halfDayThresholdMinutes: '240',
-  timezone: 'Asia/Karachi',
+  name: "",
+  startTime: "09:00",
+  endTime: "17:00",
+  graceMinutes: "10",
+  halfDayThresholdMinutes: "240",
+  timezone: "Asia/Karachi",
   isDefault: false,
 };
 
@@ -49,6 +49,13 @@ function toPayload(form: FormState): ShiftPolicyPayload {
     timezone: form.timezone,
     isDefault: form.isDefault,
   };
+}
+
+function fmt12h(hhmm: string): string {
+  const [h, m] = hhmm.split(":").map(Number);
+  const period = h < 12 ? "AM" : "PM";
+  const hour = h % 12 === 0 ? 12 : h % 12;
+  return `${hour}:${String(m).padStart(2, "0")} ${period}`;
 }
 
 function fromRecord(record: ShiftPolicyRecord): FormState {
@@ -67,8 +74,8 @@ export default function Shifts() {
   const { user } = useAuth();
   const [policies, setPolicies] = useState<ShiftPolicyRecord[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState<ShiftPolicyRecord | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
@@ -76,12 +83,12 @@ export default function Shifts() {
 
   const fetchPolicies = useCallback(async () => {
     try {
-      setError('');
+      setError("");
       setLoading(true);
       const data = await shiftApi.list();
       setPolicies(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load shifts');
+      setError(err instanceof Error ? err.message : "Failed to load shifts");
     } finally {
       setLoading(false);
     }
@@ -104,14 +111,10 @@ export default function Shifts() {
   }
 
   async function handleSave() {
-    setError('');
-    setSuccess('');
+    setError("");
+    setSuccess("");
     if (!form.name.trim()) {
-      setError('Name is required.');
-      return;
-    }
-    if (form.startTime >= form.endTime) {
-      setError('End time must be after start time.');
+      setError("Name is required.");
       return;
     }
 
@@ -119,35 +122,45 @@ export default function Shifts() {
       setSaving(true);
       if (editing) {
         await shiftApi.update(editing.id, toPayload(form));
-        setSuccess('Shift updated.');
+        setSuccess("Shift updated.");
       } else {
         await shiftApi.create(toPayload(form));
-        setSuccess('Shift created.');
+        setSuccess("Shift created.");
       }
       setShowModal(false);
       await fetchPolicies();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save shift');
+      setError(err instanceof Error ? err.message : "Failed to save shift");
     } finally {
       setSaving(false);
     }
   }
 
   async function handleDelete(policy: ShiftPolicyRecord) {
-    if (!confirm(`Delete shift "${policy.name}"? Employees on it will be unassigned.`)) return;
+    if (
+      !confirm(
+        `Delete shift "${policy.name}"? Employees on it will be unassigned.`,
+      )
+    )
+      return;
     try {
-      setError('');
+      setError("");
       await shiftApi.remove(policy.id);
-      setSuccess('Shift deleted.');
+      setSuccess("Shift deleted.");
       await fetchPolicies();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to delete shift');
+      setError(err instanceof Error ? err.message : "Failed to delete shift");
     }
   }
 
   const sortedPolicies = useMemo(
-    () => [...policies].sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.name.localeCompare(b.name)),
-    [policies]
+    () =>
+      [...policies].sort(
+        (a, b) =>
+          Number(b.isDefault) - Number(a.isDefault) ||
+          a.name.localeCompare(b.name),
+      ),
+    [policies],
   );
 
   return (
@@ -168,20 +181,27 @@ export default function Shifts() {
       <div className="mb-4 rounded-xl border border-teal-100 bg-teal-50 px-4 py-3 text-sm text-teal-700 flex items-center gap-2">
         <Building2 size={15} />
         <span>
-          Active organization: <strong>{user?.org?.name ?? 'Select an organization'}</strong>
+          Active organization:{" "}
+          <strong>{user?.org?.name ?? "Select an organization"}</strong>
         </span>
       </div>
 
       {error && (
-        <div className="mb-4 bg-red-50 border border-red-200 text-red-600 text-sm px-4 py-3 rounded-lg">{error}</div>
+        <div className="mb-4 bg-red-50 border border-red-200 text-red-600 text-sm px-4 py-3 rounded-lg">
+          {error}
+        </div>
       )}
       {success && (
-        <div className="mb-4 bg-green-50 border border-green-200 text-green-600 text-sm px-4 py-3 rounded-lg">{success}</div>
+        <div className="mb-4 bg-green-50 border border-green-200 text-green-600 text-sm px-4 py-3 rounded-lg">
+          {success}
+        </div>
       )}
 
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
         {loading ? (
-          <div className="text-center py-12 text-slate-400">Loading shifts...</div>
+          <div className="text-center py-12 text-slate-400">
+            Loading shifts...
+          </div>
         ) : sortedPolicies.length === 0 ? (
           <div className="text-center py-12 text-slate-400">
             <Timer size={28} className="mx-auto mb-2 opacity-40" />
@@ -192,7 +212,16 @@ export default function Shifts() {
             <table className="w-full min-w-[700px]">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50">
-                  {['Name', 'Start', 'End', 'Grace', 'Half-day', 'Timezone', 'Default', ''].map((h) => (
+                  {[
+                    "Name",
+                    "Start",
+                    "End",
+                    "Grace",
+                    "Half-day",
+                    "Timezone",
+                    "Default",
+                    "",
+                  ].map((h) => (
                     <th
                       key={h}
                       className="text-left text-slate-500 text-xs font-semibold uppercase tracking-wider px-5 py-3.5"
@@ -204,13 +233,28 @@ export default function Shifts() {
               </thead>
               <tbody>
                 {sortedPolicies.map((p) => (
-                  <tr key={p.id} className="border-b border-slate-100 hover:bg-slate-50">
-                    <td className="px-5 py-3.5 font-medium text-slate-800">{p.name}</td>
-                    <td className="px-5 py-3.5 text-slate-700 font-mono text-sm">{p.startTime}</td>
-                    <td className="px-5 py-3.5 text-slate-700 font-mono text-sm">{p.endTime}</td>
-                    <td className="px-5 py-3.5 text-slate-500 text-sm">{p.graceMinutes} min</td>
-                    <td className="px-5 py-3.5 text-slate-500 text-sm">{p.halfDayThresholdMinutes} min</td>
-                    <td className="px-5 py-3.5 text-slate-500 text-sm">{p.timezone}</td>
+                  <tr
+                    key={p.id}
+                    className="border-b border-slate-100 hover:bg-slate-50"
+                  >
+                    <td className="px-5 py-3.5 font-medium text-slate-800">
+                      {p.name}
+                    </td>
+                    <td className="px-5 py-3.5 text-slate-700 font-mono text-sm">
+                      {fmt12h(p.startTime)}
+                    </td>
+                    <td className="px-5 py-3.5 text-slate-700 font-mono text-sm">
+                      {fmt12h(p.endTime)}
+                    </td>
+                    <td className="px-5 py-3.5 text-slate-500 text-sm">
+                      {p.graceMinutes} min
+                    </td>
+                    <td className="px-5 py-3.5 text-slate-500 text-sm">
+                      {p.halfDayThresholdMinutes} min
+                    </td>
+                    <td className="px-5 py-3.5 text-slate-500 text-sm">
+                      {p.timezone}
+                    </td>
                     <td className="px-5 py-3.5">
                       {p.isDefault ? (
                         <span className="inline-flex items-center gap-1 text-amber-600 text-xs font-medium">
@@ -233,7 +277,11 @@ export default function Shifts() {
                           onClick={() => handleDelete(p)}
                           disabled={p.isDefault}
                           className="p-1.5 text-slate-500 hover:text-red-600 rounded disabled:opacity-30 disabled:cursor-not-allowed"
-                          title={p.isDefault ? 'Make another shift the default first' : 'Delete'}
+                          title={
+                            p.isDefault
+                              ? "Make another shift the default first"
+                              : "Delete"
+                          }
                         >
                           <Trash2 size={14} />
                         </button>
@@ -250,7 +298,7 @@ export default function Shifts() {
       <Modal
         isOpen={showModal}
         onClose={() => setShowModal(false)}
-        title={editing ? 'Edit Shift' : 'Add Shift'}
+        title={editing ? "Edit Shift" : "Add Shift"}
       >
         <div className="space-y-4">
           <div>
@@ -264,55 +312,82 @@ export default function Shifts() {
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="text-slate-500 text-xs mb-1 block">Start time</label>
+              <label className="text-slate-500 text-xs mb-1 block">
+                Start time
+              </label>
               <input
                 type="time"
                 value={form.startTime}
-                onChange={(e) => setForm((p) => ({ ...p, startTime: e.target.value }))}
+                onChange={(e) =>
+                  setForm((p) => ({ ...p, startTime: e.target.value }))
+                }
                 className="w-full bg-slate-50 border border-slate-200 text-slate-800 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400"
               />
             </div>
             <div>
-              <label className="text-slate-500 text-xs mb-1 block">End time</label>
+              <label className="text-slate-500 text-xs mb-1 block">
+                End time
+              </label>
               <input
                 type="time"
                 value={form.endTime}
-                onChange={(e) => setForm((p) => ({ ...p, endTime: e.target.value }))}
+                onChange={(e) =>
+                  setForm((p) => ({ ...p, endTime: e.target.value }))
+                }
                 className="w-full bg-slate-50 border border-slate-200 text-slate-800 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400"
               />
             </div>
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="text-slate-500 text-xs mb-1 block">Grace (minutes)</label>
+              <label className="text-slate-500 text-xs mb-1 block">
+                Grace (minutes)
+              </label>
               <input
                 type="number"
                 min={0}
                 max={180}
                 value={form.graceMinutes}
-                onChange={(e) => setForm((p) => ({ ...p, graceMinutes: e.target.value }))}
+                onChange={(e) =>
+                  setForm((p) => ({ ...p, graceMinutes: e.target.value }))
+                }
                 className="w-full bg-slate-50 border border-slate-200 text-slate-800 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400"
               />
-              <p className="text-[11px] text-slate-500 mt-1">Late if clock-in after start + grace.</p>
+              <p className="text-[11px] text-slate-500 mt-1">
+                Late if clock-in after start + grace.
+              </p>
             </div>
             <div>
-              <label className="text-slate-500 text-xs mb-1 block">Half-day threshold (minutes)</label>
+              <label className="text-slate-500 text-xs mb-1 block">
+                Half-day threshold (minutes)
+              </label>
               <input
                 type="number"
                 min={30}
                 max={720}
                 value={form.halfDayThresholdMinutes}
-                onChange={(e) => setForm((p) => ({ ...p, halfDayThresholdMinutes: e.target.value }))}
+                onChange={(e) =>
+                  setForm((p) => ({
+                    ...p,
+                    halfDayThresholdMinutes: e.target.value,
+                  }))
+                }
                 className="w-full bg-slate-50 border border-slate-200 text-slate-800 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400"
               />
-              <p className="text-[11px] text-slate-500 mt-1">If worked &lt; this, status = HALF_DAY.</p>
+              <p className="text-[11px] text-slate-500 mt-1">
+                If worked &lt; this, status = HALF_DAY.
+              </p>
             </div>
           </div>
           <div>
-            <label className="text-slate-500 text-xs mb-1 block">Timezone</label>
+            <label className="text-slate-500 text-xs mb-1 block">
+              Timezone
+            </label>
             <select
               value={form.timezone}
-              onChange={(e) => setForm((p) => ({ ...p, timezone: e.target.value }))}
+              onChange={(e) =>
+                setForm((p) => ({ ...p, timezone: e.target.value }))
+              }
               className="w-full bg-slate-50 border border-slate-200 text-slate-800 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400"
             >
               {COMMON_TIMEZONES.map((tz) => (
@@ -326,10 +401,14 @@ export default function Shifts() {
             <input
               type="checkbox"
               checked={form.isDefault}
-              onChange={(e) => setForm((p) => ({ ...p, isDefault: e.target.checked }))}
+              onChange={(e) =>
+                setForm((p) => ({ ...p, isDefault: e.target.checked }))
+              }
               className="w-4 h-4 rounded border-slate-300 text-teal-500 accent-teal-500 cursor-pointer"
             />
-            <span className="text-sm text-slate-700">Set as the default shift for this org</span>
+            <span className="text-sm text-slate-700">
+              Set as the default shift for this org
+            </span>
           </label>
           <div className="flex justify-end gap-3 pt-2">
             <button
@@ -343,7 +422,7 @@ export default function Shifts() {
               disabled={saving}
               className="px-5 py-2 bg-teal-500 hover:bg-teal-600 disabled:opacity-60 text-white text-sm font-medium rounded-lg"
             >
-              {saving ? 'Saving...' : editing ? 'Save changes' : 'Create shift'}
+              {saving ? "Saving..." : editing ? "Save changes" : "Create shift"}
             </button>
           </div>
         </div>

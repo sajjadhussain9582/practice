@@ -186,6 +186,49 @@ export interface EmployeeRecord {
   leaveBalance?: LeaveBalanceRecord | null;
 }
 
+export interface EmployeeHistoryResponse {
+  employee: {
+    id: string;
+    name: string;
+    email: string;
+    department: string;
+    role: string;
+    status: 'ACTIVE' | 'INACTIVE' | 'ON_LEAVE';
+    joinDate: string;
+  };
+  attendance: Array<{
+    id: string;
+    date: string;
+    clockIn: string | null;
+    clockOut: string | null;
+    hours: number | null;
+    status: 'PRESENT' | 'ABSENT' | 'LATE' | 'HALF_DAY';
+    overtime: number;
+    notes: string | null;
+    editedByHr: boolean;
+  }>;
+  leave: Array<{
+    id: string;
+    type: 'ANNUAL_LEAVE' | 'SICK_LEAVE' | 'PERSONAL_LEAVE' | 'MATERNITY_PATERNITY';
+    startDate: string;
+    endDate: string;
+    days: number;
+    status: 'PENDING' | 'APPROVED' | 'REJECTED';
+    reason: string | null;
+    reviewNote: string | null;
+    createdAt: string;
+  }>;
+  payroll: Array<{
+    id: string;
+    month: string;
+    baseSalary: number;
+    netPay: number;
+    status: 'PENDING' | 'PROCESSED' | 'FAILED';
+    createdAt: string;
+  }>;
+  leaveBalance: LeaveBalanceRecord | null;
+}
+
 export interface EmployeePayload {
   name: string;
   email: string;
@@ -403,6 +446,7 @@ export const employees = {
   update: (id: string, data: Partial<EmployeePayload>) =>
     request<EmployeeRecord>(`/api/employees/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
   deactivate: (id: string) => request<EmployeeRecord>(`/api/employees/${id}`, { method: 'DELETE' }),
+  history: (id: string) => request<EmployeeHistoryResponse>(`/api/employees/${id}/history`),
 };
 
 // ─── Attendance ────────────────────────────────────────────────────────────────
