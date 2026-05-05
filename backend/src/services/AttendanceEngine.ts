@@ -5,6 +5,7 @@ import {
   diffHours,
   localDayStart,
   logicalDateKey,
+  nextDateKey,
   round2,
 } from '../lib/datetime';
 
@@ -69,7 +70,10 @@ export class AttendanceEngine {
     if (clockOut) {
       const h = diffHours(clockIn, clockOut);
       hours = round2(h);
-      const standard = diffHours(shiftStart, combineLocal(dateKey, endTime, tz));
+      // If endTime < startTime (string compare valid for "HH:MM" 24h format),
+      // the shift crosses midnight — end is on the next calendar day.
+      const shiftEndDateKey = endTime < startTime ? nextDateKey(dateKey, tz) : dateKey;
+      const standard = diffHours(shiftStart, combineLocal(shiftEndDateKey, endTime, tz));
       overtime = round2(Math.max(0, h - standard));
       if (h * 60 < halfDayMinutes) status = 'HALF_DAY';
     }

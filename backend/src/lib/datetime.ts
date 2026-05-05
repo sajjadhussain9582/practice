@@ -1,4 +1,5 @@
-import { formatInTimeZone, fromZonedTime } from 'date-fns-tz';
+import { parseISO } from 'date-fns';
+import { formatInTimeZone, fromZonedTime, toZonedTime } from 'date-fns-tz';
 
 /**
  * Returns the local-date in the given timezone as "yyyy-MM-dd".
@@ -34,4 +35,14 @@ export function localDayStart(dateKey: string, tz: string): Date {
 /** Round to 2 decimals. */
 export function round2(n: number): number {
   return Math.round(n * 100) / 100;
+}
+
+/**
+ * Returns the next calendar date string (yyyy-MM-dd) after the given dateKey.
+ * Used for cross-midnight shift end detection.
+ */
+export function nextDateKey(dateKey: string, tz: string): string {
+  const d = toZonedTime(parseISO(dateKey), tz);
+  d.setDate(d.getDate() + 1);
+  return formatInTimeZone(d, tz, 'yyyy-MM-dd');
 }
