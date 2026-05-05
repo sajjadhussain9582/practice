@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus, Pencil, Trash2, Star, Building2, Timer } from "lucide-react";
 import {
   shifts as shiftApi,
+  type BreakPolicy,
   type ShiftPolicyRecord,
   type ShiftPolicyPayload,
 } from "../lib/api";
@@ -27,6 +28,10 @@ type FormState = {
   halfDayThresholdMinutes: string;
   timezone: string;
   isDefault: boolean;
+  breakPolicy: BreakPolicy;
+  breakMinutes: string;
+  breakStartTime: string;
+  breakEndTime: string;
 };
 
 const emptyForm: FormState = {
@@ -37,9 +42,15 @@ const emptyForm: FormState = {
   halfDayThresholdMinutes: "240",
   timezone: "Asia/Karachi",
   isDefault: false,
+  breakPolicy: "NONE",
+  breakMinutes: "0",
+  breakStartTime: "",
+  breakEndTime: "",
 };
 
 function toPayload(form: FormState): ShiftPolicyPayload {
+  const hasWindow = form.breakPolicy === "FIXED_WINDOW";
+  const hasMinutes = form.breakPolicy !== "NONE";
   return {
     name: form.name.trim(),
     startTime: form.startTime,
@@ -48,6 +59,10 @@ function toPayload(form: FormState): ShiftPolicyPayload {
     halfDayThresholdMinutes: Number(form.halfDayThresholdMinutes),
     timezone: form.timezone,
     isDefault: form.isDefault,
+    breakPolicy: form.breakPolicy,
+    breakMinutes: hasMinutes ? Number(form.breakMinutes) : 0,
+    breakStartTime: hasWindow && form.breakStartTime ? form.breakStartTime : null,
+    breakEndTime: hasWindow && form.breakEndTime ? form.breakEndTime : null,
   };
 }
 
@@ -67,6 +82,10 @@ function fromRecord(record: ShiftPolicyRecord): FormState {
     halfDayThresholdMinutes: String(record.halfDayThresholdMinutes),
     timezone: record.timezone,
     isDefault: record.isDefault,
+    breakPolicy: record.breakPolicy,
+    breakMinutes: String(record.breakMinutes),
+    breakStartTime: record.breakStartTime ?? "",
+    breakEndTime: record.breakEndTime ?? "",
   };
 }
 
@@ -218,6 +237,7 @@ export default function Shifts() {
                     "End",
                     "Grace",
                     "Half-day",
+                    "Break",
                     "Timezone",
                     "Default",
                     "",
@@ -251,6 +271,15 @@ export default function Shifts() {
                     </td>
                     <td className="px-5 py-3.5 text-slate-500 text-sm">
                       {p.halfDayThresholdMinutes} min
+                    </td>
+                    <td className="px-5 py-3.5 text-slate-500 text-sm">
+                      {p.breakPolicy === "NONE" || !p.breakPolicy
+                        ? <span className="text-slate-300">—</span>
+                        : p.breakPolicy === "FIXED_WINDOW" && p.breakStartTime && p.breakEndTime
+                          ? <span>{p.breakStartTime}–{p.breakEndTime}</span>
+                          : p.breakPolicy === "FLEXIBLE"
+                            ? <span>Flexible ({p.breakMinutes} min)</span>
+                            : <span>{p.breakMinutes} min</span>}
                     </td>
                     <td className="px-5 py-3.5 text-slate-500 text-sm">
                       {p.timezone}
@@ -397,6 +426,78 @@ export default function Shifts() {
               ))}
             </select>
           </div>
+          {/* ── Break policy ───────────────────────────────────────── */}
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+            <p className="text-xs font-semibold text-slate-600 uppercase tracking-wider">Break policy</p>
+            <div>
+              <label className="text-slate-500 text-xs mb-1 block">Mode</label>
+              <select
+                value={form.breakPolicy}
+                onChange={(e) =>
+                  setForm((p) => ({ ...p, breakPolicy: e.target.value as BreakPolicy }))
+                }
+                className="w-full bg-white border border-slate-200 text-slate-800 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400"
+              >
+                <option value="NONE">None (no break deduction)</option>
+                <option value="FIXED_MINUTES">Fixed minutes (always deduct)</option>
+                <option value="FIXED_WINDOW">Fixed window (deduct overlap)</option>
+                <option value="FLEXIBLE">Flexible (future phase)</option>
+              </select>
+            </div>
+            {form.breakPolicy !== "NONE" && (
+              <div>
+                <label className="text-slate-500 text-xs mb-1 block">
+                  Break duration (minutes)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={240}
+                  value={form.breakMinutes}
+                  onChange={(e) =>
+                    setForm((p) => ({ ...p, breakMinutes: e.target.value }))
+                  }
+                  className="w-full bg-white border border-slate-200 text-slate-800 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400"
+                />
+                <p className="text-[11px] text-slate-500 mt-1">
+                  {form.breakPolicy === "FIXED_WINDOW"
+                    ? "Maximum cap — actual deduction is the overlap with the window below."
+                    : "Always deducted from gross hours to compute net hours."}
+                </p>
+              </div>
+            )}
+            {form.breakPolicy === "FIXED_WINDOW" && (
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-slate-500 text-xs mb-1 block">
+                    Break start
+                  </label>
+                  <input
+                    type="time"
+                    value={form.breakStartTime}
+                    onChange={(e) =>
+                      setForm((p) => ({ ...p, breakStartTime: e.target.value }))
+                    }
+                    className="w-full bg-white border border-slate-200 text-slate-800 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400"
+                  />
+                </div>
+                <div>
+                  <label className="text-slate-500 text-xs mb-1 block">
+                    Break end
+                  </label>
+                  <input
+                    type="time"
+                    value={form.breakEndTime}
+                    onChange={(e) =>
+                      setForm((p) => ({ ...p, breakEndTime: e.target.value }))
+                    }
+                    className="w-full bg-white border border-slate-200 text-slate-800 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
           <label className="flex items-center gap-2 cursor-pointer">
             <input
               type="checkbox"

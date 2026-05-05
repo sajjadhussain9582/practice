@@ -188,10 +188,10 @@ export default function EmployeeHistory() {
             <div className="text-center py-12 text-slate-400 text-sm">No attendance records found.</div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[720px]">
+              <table className="w-full min-w-225">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50">
-                    {['Date', 'Clock In', 'Clock Out', 'Hours', 'Status', 'Overtime', 'Notes', 'HR Edited'].map(h => (
+                    {['Date', 'Clock In', 'Clock Out', 'Gross', 'Break', 'Net', 'Status', 'Overtime', 'Notes', 'HR Edited'].map(h => (
                       <th key={h} className="text-left text-slate-500 text-xs font-semibold uppercase tracking-wider px-4 py-3">
                         {h}
                       </th>
@@ -204,7 +204,9 @@ export default function EmployeeHistory() {
                       <td className="px-4 py-3 text-sm text-slate-700">{fmtDate(r.date)}</td>
                       <td className="px-4 py-3 text-sm text-slate-600">{fmt(r.clockIn)}</td>
                       <td className="px-4 py-3 text-sm text-slate-600">{fmt(r.clockOut)}</td>
-                      <td className="px-4 py-3 text-sm text-slate-600">{r.hours != null ? `${r.hours}h` : '—'}</td>
+                      <td className="px-4 py-3 text-sm text-slate-600">{r.grossHours != null ? `${r.grossHours}h` : '—'}</td>
+                      <td className="px-4 py-3 text-sm text-slate-500">{r.breakHours > 0 ? `${r.breakHours}h` : '—'}</td>
+                      <td className="px-4 py-3 text-sm font-medium text-slate-700">{r.hours != null ? `${r.hours}h` : '—'}</td>
                       <td className="px-4 py-3">
                         <StatusPill label={r.status} colorClass={attendanceStatusColor[r.status] ?? 'text-slate-600 bg-slate-100'} />
                       </td>

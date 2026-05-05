@@ -143,6 +143,8 @@ export interface OrganizationDetails extends OrganizationSummary {
   }>;
 }
 
+export type BreakPolicy = 'NONE' | 'FIXED_MINUTES' | 'FIXED_WINDOW' | 'FLEXIBLE';
+
 export interface ShiftPolicyRecord {
   id: string;
   orgId: string;
@@ -153,6 +155,10 @@ export interface ShiftPolicyRecord {
   halfDayThresholdMinutes: number;
   timezone: string;
   isDefault: boolean;
+  breakMinutes: number;
+  breakPolicy: BreakPolicy;
+  breakStartTime: string | null;
+  breakEndTime: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -165,6 +171,10 @@ export interface ShiftPolicyPayload {
   halfDayThresholdMinutes?: number;
   timezone?: string;
   isDefault?: boolean;
+  breakMinutes?: number;
+  breakPolicy?: BreakPolicy;
+  breakStartTime?: string | null;
+  breakEndTime?: string | null;
 }
 
 export interface EmployeeRecord {
@@ -201,7 +211,9 @@ export interface EmployeeHistoryResponse {
     date: string;
     clockIn: string | null;
     clockOut: string | null;
-    hours: number | null;
+    grossHours: number | null;
+    breakHours: number;
+    hours: number | null;       // net hours
     status: 'PRESENT' | 'ABSENT' | 'LATE' | 'HALF_DAY';
     overtime: number;
     notes: string | null;
@@ -273,7 +285,9 @@ export interface AttendanceRecordSummary {
   date: string;
   clockIn: string | null;
   clockOut: string | null;
-  hours: number | null;
+  grossHours: number | null;
+  breakHours: number;
+  hours: number | null;       // net hours (grossHours - breakHours)
   overtime: number;
   status: 'PRESENT' | 'ABSENT' | 'LATE' | 'HALF_DAY';
   notes?: string | null;
