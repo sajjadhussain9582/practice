@@ -51,10 +51,15 @@ export class ZKTecoDeviceService {
         users = result.data;
       }
 
-      return users.map((u: any) => ({
-        uid: String(u.userId ?? u.uid ?? u.id ?? ''),
-        name: String(u.name ?? u.userName ?? '').trim(),
-      })).filter((u) => u.uid.length > 0);
+      // Debug shape — useful when pairing UI shows IDs that don't match attendance logs.
+      console.log('[DEBUG getUsers] sample raw entry:', JSON.stringify(users[0] ?? null));
+
+      return users
+        .map((u: any) => ({
+          uid: String(u.user_id ?? u.userId ?? u.uid ?? u.id ?? ''),
+          name: String(u.name ?? u.userName ?? '').trim(),
+        }))
+        .filter((u) => u.uid.length > 0);
     } catch (error) {
       console.error(`Failed to fetch users from device ${this.ip}:${this.port}:`, error);
       throw error;

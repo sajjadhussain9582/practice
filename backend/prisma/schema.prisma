@@ -96,6 +96,7 @@ model Organization {
   auditLogs     AuditLog[]
   devices       Device[]
   attendanceLogs AttendanceLog[]
+  shiftPolicies  ShiftPolicy[]
 
   @@map("organizations")
 }
@@ -141,6 +142,8 @@ model Employee {
   salary       Float
   managerId    String?
   deviceUserId String?
+  shiftPolicyId String?
+  shiftPolicy   ShiftPolicy? @relation(fields: [shiftPolicyId], references: [id], onDelete: SetNull)
 
   user          User?
   attendance    AttendanceRecord[]
@@ -161,25 +164,53 @@ model Employee {
 // ─── Attendance ───────────────────────────────────────────────────────────────
 
 model AttendanceRecord {
-  id         String           @id @default(cuid())
-  orgId      String
-  org        Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  employeeId String
-  employee   Employee         @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  date       DateTime         @default(now()) @db.Date
-  clockIn    DateTime?
-  clockOut   DateTime?
-  hours      Float?
-  status     AttendanceStatus @default(PRESENT)
-  overtime   Float            @default(0)
-  notes      String?
+  id            String           @id @default(cuid())
+  orgId         String
+  org           Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  employeeId    String
+  employee      Employee         @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  shiftPolicyId String?
+  shiftPolicy   ShiftPolicy?     @relation(fields: [shiftPolicyId], references: [id], onDelete: SetNull)
+  date          DateTime         @default(now()) @db.Date
+  clockIn       DateTime?
+  clockOut      DateTime?
+  hours         Float?
+  status        AttendanceStatus @default(PRESENT)
+  overtime      Float            @default(0)
+  notes         String?
+  editedByHr    Boolean          @default(false)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@unique([orgId, employeeId, date])
+  @@unique([orgId, employeeId, shiftPolicyId, date])
   @@index([orgId, date])
   @@map("attendance_records")
+}
+
+// ─── Shift Policy ─────────────────────────────────────────────────────────────
+
+model ShiftPolicy {
+  id                       String   @id @default(cuid())
+  orgId                    String
+  org                      Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  name                     String
+  startTime                String   // "HH:MM" 24h local time
+  endTime                  String   // "HH:MM" 24h local time
+  graceMinutes             Int      @default(10)
+  halfDayThresholdMinutes  Int      @default(240)
+  timezone                 String   @default("Asia/Karachi")
+  isDefault                Boolean  @default(false)
+
+  employees  Employee[]
+  attendance AttendanceRecord[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([orgId, name])
+  @@index([orgId])
+  @@map("shift_policies")
 }
 
 // ─── Payroll ──────────────────────────────────────────────────────────────────

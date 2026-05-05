@@ -142,8 +142,8 @@ router.get('/my-stats', requireRole('EMPLOYEE'), async (req, res) => {
   const today = new Date(new Date().setHours(0, 0, 0, 0));
 
   const [todayRecord, leaveBalance, pendingLeaves, latestPayroll] = await Promise.all([
-    prisma.attendanceRecord.findUnique({
-      where: { orgId_employeeId_date: { orgId, employeeId, date: today } },
+    prisma.attendanceRecord.findFirst({
+      where: { orgId, employeeId, date: today },
     }),
     prisma.leaveBalance.findUnique({ where: { employeeId } }),
     prisma.leaveRequest.count({ where: { orgId, employeeId, status: 'PENDING' } }),

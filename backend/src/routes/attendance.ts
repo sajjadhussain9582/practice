@@ -71,14 +71,8 @@ router.get('/today', requireRole('EMPLOYEE', 'HR_ADMIN'), async (req, res) => {
     return;
   }
 
-  const record = await prisma.attendanceRecord.findUnique({
-    where: {
-      orgId_employeeId_date: {
-        orgId: req.user.orgId!,
-        employeeId,
-        date: todayDate(),
-      },
-    },
+  const record = await prisma.attendanceRecord.findFirst({
+    where: { orgId: req.user.orgId!, employeeId, date: todayDate() },
   });
 
   res.json(record ?? null);
@@ -90,10 +84,8 @@ router.post('/clock-in', requireRole('EMPLOYEE'), async (req, res) => {
   const now = new Date();
   const today = todayDate();
 
-  const existing = await prisma.attendanceRecord.findUnique({
-    where: {
-      orgId_employeeId_date: { orgId: req.user.orgId!, employeeId, date: today },
-    },
+  const existing = await prisma.attendanceRecord.findFirst({
+    where: { orgId: req.user.orgId!, employeeId, date: today },
   });
 
   if (existing?.clockIn) {
@@ -105,19 +97,20 @@ router.post('/clock-in', requireRole('EMPLOYEE'), async (req, res) => {
   const minute = now.getMinutes();
   const isLate = hour > 9 || (hour === 9 && minute > 15);
 
-  const record = await prisma.attendanceRecord.upsert({
-    where: {
-      orgId_employeeId_date: { orgId: req.user.orgId!, employeeId, date: today },
-    },
-    update: { clockIn: now, status: isLate ? 'LATE' : 'PRESENT' },
-    create: {
-      orgId: req.user.orgId!,
-      employeeId,
-      date: today,
-      clockIn: now,
-      status: isLate ? 'LATE' : 'PRESENT',
-    },
-  });
+  const record = existing
+    ? await prisma.attendanceRecord.update({
+        where: { id: existing.id },
+        data: { clockIn: now, status: isLate ? 'LATE' : 'PRESENT' },
+      })
+    : await prisma.attendanceRecord.create({
+        data: {
+          orgId: req.user.orgId!,
+          employeeId,
+          date: today,
+          clockIn: now,
+          status: isLate ? 'LATE' : 'PRESENT',
+        },
+      });
 
   if (isLate) {
     await createAuditLog({
@@ -139,10 +132,8 @@ router.post('/clock-out', requireRole('EMPLOYEE'), async (req, res) => {
   const now = new Date();
   const today = todayDate();
 
-  const existing = await prisma.attendanceRecord.findUnique({
-    where: {
-      orgId_employeeId_date: { orgId: req.user.orgId!, employeeId, date: today },
-    },
+  const existing = await prisma.attendanceRecord.findFirst({
+    where: { orgId: req.user.orgId!, employeeId, date: today },
   });
 
   if (!existing?.clockIn) {
@@ -162,9 +153,7 @@ router.post('/clock-out', requireRole('EMPLOYEE'), async (req, res) => {
   const overtimeRounded = Math.round(overtime * 100) / 100;
 
   const record = await prisma.attendanceRecord.update({
-    where: {
-      orgId_employeeId_date: { orgId: req.user.orgId!, employeeId, date: today },
-    },
+    where: { id: existing.id },
     data: {
       clockOut: now,
       hours: hoursRounded,
@@ -190,10 +179,10 @@ router.post('/clock-out', requireRole('EMPLOYEE'), async (req, res) => {
 // ─── HR Admin manual update ───────────────────────────────────────────────────
 router.patch('/:id', requireRole('HR_ADMIN'), async (req, res) => {
   const schema = z.object({
-    clockIn: z.string().optional(),
-    clockOut: z.string().optional(),
+    clockIn: z.string().nullable().optional(),
+    clockOut: z.string().nullable().optional(),
     status: z.enum(['PRESENT', 'ABSENT', 'LATE', 'HALF_DAY']).optional(),
-    notes: z.string().optional(),
+    notes: z.string().nullable().optional(),
   });
 
   const parsed = schema.safeParse(req.body);
@@ -205,6 +194,7 @@ router.patch('/:id', requireRole('HR_ADMIN'), async (req, res) => {
   const recordId = typeof req.params.id === 'string' ? req.params.id : req.params.id[0];
   const record = await prisma.attendanceRecord.findFirst({
     where: { id: recordId, orgId: req.user.orgId! },
+    include: { shiftPolicy: true },
   });
 
   if (!record) {
@@ -212,21 +202,59 @@ router.patch('/:id', requireRole('HR_ADMIN'), async (req, res) => {
     return;
   }
 
+  // Resolve effective clockIn/clockOut after the patch
+  const newClockIn =
+    parsed.data.clockIn !== undefined
+      ? parsed.data.clockIn
+        ? new Date(parsed.data.clockIn)
+        : null
+      : record.clockIn;
+  const newClockOut =
+    parsed.data.clockOut !== undefined
+      ? parsed.data.clockOut
+        ? new Date(parsed.data.clockOut)
+        : null
+      : record.clockOut;
+
+  // Recompute hours and overtime if both bounds are set
+  let hours: number | null = null;
+  let overtime = 0;
+  if (newClockIn && newClockOut) {
+    const h = Math.max(0, (newClockOut.getTime() - newClockIn.getTime()) / 3_600_000);
+    hours = Math.round(h * 100) / 100;
+    // Standard hours: derive from shift policy if available, fallback to 8h
+    const stdHours = record.shiftPolicy
+      ? (() => {
+          const [sH, sM] = record.shiftPolicy!.startTime.split(':').map(Number);
+          const [eH, eM] = record.shiftPolicy!.endTime.split(':').map(Number);
+          return ((eH * 60 + eM) - (sH * 60 + sM)) / 60;
+        })()
+      : 8;
+    overtime = Math.round(Math.max(0, h - stdHours) * 100) / 100;
+  }
+
   const updated = await prisma.attendanceRecord.update({
     where: { id: recordId },
     data: {
-      ...(parsed.data.clockIn ? { clockIn: new Date(parsed.data.clockIn) } : {}),
-      ...(parsed.data.clockOut ? { clockOut: new Date(parsed.data.clockOut) } : {}),
+      ...(parsed.data.clockIn !== undefined ? { clockIn: newClockIn } : {}),
+      ...(parsed.data.clockOut !== undefined ? { clockOut: newClockOut } : {}),
       ...(parsed.data.status ? { status: parsed.data.status } : {}),
-      ...(parsed.data.notes ? { notes: parsed.data.notes } : {}),
+      ...(parsed.data.notes !== undefined ? { notes: parsed.data.notes } : {}),
+      hours,
+      overtime,
+      editedByHr: true,
+    },
+    include: {
+      employee: { select: { id: true, name: true, avatar: true, department: true } },
     },
   });
 
   await createAuditLog({
     orgId: req.user.orgId!,
-    action: 'Attendance record updated',
+    action: 'Attendance record edited by HR',
     entity: record.employeeId,
     entityId: record.id,
+    details: `clockIn=${newClockIn?.toISOString() ?? 'null'} clockOut=${newClockOut?.toISOString() ?? 'null'} status=${parsed.data.status ?? record.status}`,
     performedBy: req.user.email,
     ipAddress: req.ip,
   });

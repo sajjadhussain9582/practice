@@ -13,6 +13,7 @@ import leaveRoutes from './routes/leave';
 import documentRoutes from './routes/documents';
 import dashboardRoutes from './routes/dashboard';
 import deviceRoutes from './routes/device.routes';
+import shiftRoutes from './routes/shifts';
 import { SyncSchedulerService } from './services/jobs/sync-scheduler.service';
 import './services/queue/attendance-worker';
 
@@ -70,6 +71,7 @@ app.use('/api/leave', leaveRoutes);
 app.use('/api/documents', documentRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/devices', deviceRoutes);
+app.use('/api/shifts', shiftRoutes);
 
 // ─── 404 Handler ─────────────────────────────────────────────────────────────
 app.use((_req, res) => {

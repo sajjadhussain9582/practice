@@ -28,6 +28,7 @@ router.get('/', requireRole('HR_ADMIN'), async (req, res) => {
         ],
       } : {}),
     },
+    include: { shiftPolicy: true },
     orderBy: { createdAt: 'desc' },
   });
 
@@ -46,7 +47,7 @@ router.get('/:id', requireRole('HR_ADMIN', 'EMPLOYEE'), async (req, res) => {
 
   const employee = await prisma.employee.findFirst({
     where: { id, orgId: req.user.orgId! },
-    include: { leaveBalance: true },
+    include: { leaveBalance: true, shiftPolicy: true },
   });
 
   if (!employee) {
@@ -72,6 +73,7 @@ router.post('/', requireRole('HR_ADMIN'), async (req, res) => {
     createLogin: z.boolean().optional().default(false),
     tempPassword: z.string().min(8).optional(),
     deviceUserId: z.string().min(1).optional(),
+    shiftPolicyId: z.string().min(1).optional(),
   });
 
   const parsed = schema.safeParse(req.body);
@@ -164,6 +166,57 @@ router.post('/', requireRole('HR_ADMIN'), async (req, res) => {
   res.status(201).json(employee);
 });
 
+// ─── Employee history (HR_ADMIN + SUPER_ADMIN) ────────────────────────────────
+router.get('/:id/history', requireRole('HR_ADMIN', 'SUPER_ADMIN'), async (req, res) => {
+  try {
+    const employeeId = typeof req.params.id === 'string' ? req.params.id : req.params.id[0];
+
+    const employee = await prisma.employee.findFirst({
+      where: { id: employeeId, orgId: req.user.orgId! },
+    });
+
+    if (!employee) {
+      res.status(404).json({ error: 'Employee not found' });
+      return;
+    }
+
+    const [attendance, leave, payroll, leaveBalance] = await Promise.all([
+      prisma.attendanceRecord.findMany({
+        where: { orgId: req.user.orgId!, employeeId },
+        orderBy: { date: 'desc' },
+      }),
+      prisma.leaveRequest.findMany({
+        where: { orgId: req.user.orgId!, employeeId },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.payrollRecord.findMany({
+        where: { orgId: req.user.orgId!, employeeId },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.leaveBalance.findUnique({ where: { employeeId } }),
+    ]);
+
+    res.json({
+      employee: {
+        id: employee.id,
+        name: employee.name,
+        email: employee.email,
+        department: employee.department,
+        role: employee.role,
+        status: employee.status,
+        joinDate: employee.joinDate,
+      },
+      attendance,
+      leave,
+      payroll,
+      leaveBalance,
+    });
+  } catch (err) {
+    console.error('[Employee history]', err);
+    res.status(500).json({ error: 'Failed to fetch employee history' });
+  }
+});
+
 // ─── Update employee ──────────────────────────────────────────────────────────
 router.patch('/:id', requireRole('HR_ADMIN'), async (req, res) => {
   const schema = z.object({
@@ -176,6 +229,8 @@ router.patch('/:id', requireRole('HR_ADMIN'), async (req, res) => {
     status: z.enum(['ACTIVE', 'INACTIVE', 'ON_LEAVE']).optional(),
     managerId: z.string().optional(),
     deviceUserId: z.string().min(1).nullable().optional(),
+    shiftPolicyId: z.string().min(1).nullable().optional(),
+    password: z.string().min(8).optional(),
   });
 
   const parsed = schema.safeParse(req.body);
@@ -194,11 +249,13 @@ router.patch('/:id', requireRole('HR_ADMIN'), async (req, res) => {
     return;
   }
 
+  const { password, ...employeeFields } = parsed.data;
+
   let updated;
   try {
     updated = await prisma.employee.update({
       where: { id: employeeId },
-      data: parsed.data,
+      data: employeeFields,
     });
   } catch (e: any) {
     if (e.code === 'P2002' && Array.isArray(e.meta?.target) && e.meta.target.includes('deviceUserId')) {
@@ -206,6 +263,39 @@ router.patch('/:id', requireRole('HR_ADMIN'), async (req, res) => {
       return;
     }
     throw e;
+  }
+
+  // Optional: rotate the employee's login password.
+  if (password) {
+    const normalizedEmail = existing.email.toLowerCase().trim();
+    const passwordHash = await argon2.hash(password);
+    await upsertSupabaseAuthUser({
+      email: normalizedEmail,
+      password,
+      name: updated.name,
+      role: 'EMPLOYEE',
+      orgId: req.user.orgId!,
+    });
+
+    const userRow = await prisma.user.findUnique({ where: { email: normalizedEmail } });
+    if (userRow) {
+      await prisma.user.update({
+        where: { email: normalizedEmail },
+        data: { passwordHash, mustResetPassword: true, isActive: true },
+      });
+    } else {
+      await prisma.user.create({
+        data: {
+          name: updated.name,
+          email: normalizedEmail,
+          passwordHash,
+          role: 'EMPLOYEE',
+          orgId: req.user.orgId!,
+          employeeId: updated.id,
+          mustResetPassword: true,
+        },
+      });
+    }
   }
 
   const changes: string[] = [];

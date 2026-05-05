@@ -1,16 +1,38 @@
+import { addMinutes } from 'date-fns';
 import prisma from '../lib/prisma';
-import { isAfter, isBefore } from 'date-fns';
+import {
+  combineLocal,
+  diffHours,
+  localDayStart,
+  logicalDateKey,
+  round2,
+} from '../lib/datetime';
+
+const FALLBACK = {
+  startTime: '09:00',
+  endTime: '17:00',
+  graceMinutes: 10,
+  halfDayThresholdMinutes: 240,
+  timezone: 'Asia/Karachi',
+};
 
 export class AttendanceEngine {
   /**
-   * Evaluates the clock-in/out bounds based on a single-shift assumption
+   * Process a chronologically-sorted batch of raw logs for one (employee, day).
+   * Returns true when the logs were applied to an attendance_records row, false
+   * when no employee mapping exists yet (caller should leave logs unprocessed).
    */
-  public static async processDailyRecords(orgId: string, deviceUserId: string, date: Date, logs: any[]): Promise<boolean> {
-    // 1. Resolve employee mapping
+  public static async processDailyRecords(
+    orgId: string,
+    deviceUserId: string,
+    _legacyDate: Date,
+    logs: { timestamp: Date }[],
+  ): Promise<boolean> {
+    if (logs.length === 0) return true;
+
     const employee = await prisma.employee.findUnique({
-      where: {
-        orgId_deviceUserId: { orgId, deviceUserId }
-      }
+      where: { orgId_deviceUserId: { orgId, deviceUserId } },
+      include: { shiftPolicy: true },
     });
 
     if (!employee) {
@@ -18,70 +40,69 @@ export class AttendanceEngine {
       return false;
     }
 
-    // 2. Identify the first and last log within the single-shift assumption
-    // `logs` are already sorted chronologically by the worker
-    const clockInLog = logs[0];
-    const clockOutLog = logs[logs.length - 1];
+    const policy =
+      employee.shiftPolicy ??
+      (await prisma.shiftPolicy.findFirst({ where: { orgId, isDefault: true } }));
 
-    const clockIn = clockInLog.timestamp;
+    const tz = policy?.timezone ?? FALLBACK.timezone;
+    const startTime = policy?.startTime ?? FALLBACK.startTime;
+    const endTime = policy?.endTime ?? FALLBACK.endTime;
+    const graceMinutes = policy?.graceMinutes ?? FALLBACK.graceMinutes;
+    const halfDayMinutes = policy?.halfDayThresholdMinutes ?? FALLBACK.halfDayThresholdMinutes;
 
-    // If there's only one punch, it's just a clock-in and clock-out remains null.
-    // Otherwise, we consider the last punch as the clock-out.
-    const clockOut = logs.length > 1 ? clockOutLog.timestamp : null;
+    // Use the policy's timezone for day-keying — fixes the prior local-server-tz bug.
+    const dateKey = logicalDateKey(logs[0].timestamp, tz);
+    const recordDate = localDayStart(dateKey, tz);
 
-    // 3. Simple Late detection (V1 MVP)
-    // We arbitrarily assume shift starts at 09:00 AM local time for all.
-    const shiftStart = new Date(date);
-    shiftStart.setHours(9, 0, 0, 0); // 9:00 AM
+    const clockIn = logs[0].timestamp;
+    const clockOut = logs.length > 1 ? logs[logs.length - 1].timestamp : null;
 
-    const isLate = isAfter(clockIn, shiftStart);
+    // Status calculation against shift start + grace.
+    const shiftStart = combineLocal(dateKey, startTime, tz);
+    const graceCutoff = addMinutes(shiftStart, graceMinutes);
+    const isLate = clockIn > graceCutoff;
 
-    // Simple Half-Day logic (Worked less than 4 hours between punch points)
-    let isHalfDay = false;
-    let status = isLate ? 'LATE' : 'PRESENT';
+    let status: 'PRESENT' | 'LATE' | 'HALF_DAY' = isLate ? 'LATE' : 'PRESENT';
+    let hours: number | null = null;
+    let overtime = 0;
 
     if (clockOut) {
-      const hoursWorked = (clockOut.getTime() - clockIn.getTime()) / (1000 * 60 * 60);
-      if (hoursWorked < 4) {
-        isHalfDay = true;
-        status = 'HALF_DAY';
-      }
+      const h = diffHours(clockIn, clockOut);
+      hours = round2(h);
+      const standard = diffHours(shiftStart, combineLocal(dateKey, endTime, tz));
+      overtime = round2(Math.max(0, h - standard));
+      if (h * 60 < halfDayMinutes) status = 'HALF_DAY';
     }
 
-    // Since date mapping is exact per day (midnight based bounds), we save to DB
-    const recordDate = new Date(date);
-    recordDate.setHours(0, 0, 0, 0);
-
-    const existingRecord = await prisma.attendanceRecord.findUnique({
+    const existing = await prisma.attendanceRecord.findFirst({
       where: {
-        orgId_employeeId_date: {
-          orgId,
-          employeeId: employee.id,
-          date: recordDate
-        }
-      }
+        orgId,
+        employeeId: employee.id,
+        shiftPolicyId: policy?.id ?? null,
+        date: recordDate,
+      },
     });
 
-    if (existingRecord) {
-      // Only update if the bounds extend or change effectively
+    if (existing) {
+      // Manual HR edits are sticky — sync must not clobber them.
+      if (existing.editedByHr) return true;
       await prisma.attendanceRecord.update({
-        where: { id: existingRecord.id },
-        data: {
-          clockIn: existingRecord.clockIn && isBefore(existingRecord.clockIn, clockIn) ? existingRecord.clockIn : clockIn,
-          clockOut: existingRecord.clockOut && clockOut && isAfter(existingRecord.clockOut, clockOut) ? existingRecord.clockOut : clockOut,
-          status: existingRecord.status === 'HALF_DAY' ? 'HALF_DAY' : status as any // V1 basic overwrite
-        }
+        where: { id: existing.id },
+        data: { clockIn, clockOut, hours, overtime, status },
       });
     } else {
       await prisma.attendanceRecord.create({
         data: {
           orgId,
           employeeId: employee.id,
+          shiftPolicyId: policy?.id ?? null,
           date: recordDate,
           clockIn,
           clockOut,
-          status: status as any
-        }
+          hours,
+          overtime,
+          status,
+        },
       });
     }
 
