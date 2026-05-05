@@ -2,7 +2,7 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, Users, Clock, DollarSign, CalendarDays,
   BarChart3, Settings, Building2, X, LogOut,
-  Briefcase,
+  Briefcase, Timer,
 } from 'lucide-react';
 import { useAuth } from '../context/useAuth';
 
@@ -15,6 +15,7 @@ const hrAdminMainNav = [
   { to: '/', icon: LayoutDashboard, label: 'Dashboard' },
   { to: '/employees', icon: Users, label: 'Employees' },
   { to: '/attendance', icon: Clock, label: 'Attendance' },
+  { to: '/shifts', icon: Timer, label: 'Shifts' },
   { to: '/payroll', icon: DollarSign, label: 'Payroll' },
   { to: '/leave', icon: CalendarDays, label: 'Leave Management' },
 ];

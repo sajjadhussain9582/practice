@@ -13,6 +13,7 @@ import Leave from './pages/Leave';
 import Organizations from './pages/Organizations';
 import Analytics from './pages/Analytics';
 import Settings from './pages/Settings';
+import Shifts from './pages/Shifts';
 import HrDashboard from './pages/HrDashboard';
 import Login from './pages/auth/Login';
 import Signup from './pages/auth/Signup';
@@ -124,6 +125,11 @@ export default function App() {
             <Route path="leave" element={
               <RoleGuard roles={['HR_ADMIN']}>
                 <Leave />
+              </RoleGuard>
+            } />
+            <Route path="shifts" element={
+              <RoleGuard roles={['HR_ADMIN']}>
+                <Shifts />
               </RoleGuard>
             } />
             <Route path="analytics" element={

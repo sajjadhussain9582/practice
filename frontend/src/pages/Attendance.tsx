@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Clock } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Clock, Pencil } from 'lucide-react';
 import type { AttendanceRecord } from '../types';
-import { StatCard, Badge, Avatar, PageHeader, PageWrapper } from '../components/ui';
+import { StatCard, Badge, Avatar, PageHeader, PageWrapper, Modal } from '../components/ui';
 import { attendance, employees, type AttendanceRecordSummary } from '../lib/api';
 import {
   attendanceDisplayDate,
@@ -19,6 +19,13 @@ type EmployeeSummary = {
   avatar?: string | null;
 };
 
+type AttendanceRow = AttendanceRecord & {
+  rawClockIn: string | null;
+  rawClockOut: string | null;
+  recordId: string | null;
+  editedByHr: boolean;
+};
+
 function avatarInitials(name: string, avatar?: string | null) {
   if (avatar) return avatar;
   return name
@@ -29,100 +36,164 @@ function avatarInitials(name: string, avatar?: string | null) {
     .toUpperCase();
 }
 
+function isoToLocalInput(iso: string | null): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function localInputToIso(value: string): string | null {
+  if (!value) return null;
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+type EditForm = {
+  clockIn: string;
+  clockOut: string;
+  status: AttendanceRecordSummary['status'];
+  notes: string;
+};
+
 export default function Attendance() {
-  const [records, setRecords] = useState<AttendanceRecord[]>([]);
+  const [records, setRecords] = useState<AttendanceRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState<AttendanceRow | null>(null);
+  const [editForm, setEditForm] = useState<EditForm>({
+    clockIn: '',
+    clockOut: '',
+    status: 'PRESENT',
+    notes: '',
+  });
+  const [saving, setSaving] = useState(false);
+  const [editError, setEditError] = useState('');
+
+  const loadAttendance = useCallback(async (showLoader = true) => {
+    if (showLoader) setLoading(true);
+    setError(null);
+
+    try {
+      const today = formatYmd(new Date());
+      const [employeeResponse, attendanceResponse] = await Promise.all([
+        employees.list({ status: 'ACTIVE' }),
+        attendance.list(),
+      ]);
+
+      const todaysAttendance = attendanceResponse.filter(
+        (record) => attendanceRecordDayKey(record) === today
+      );
+
+      const employeeRows: EmployeeSummary[] = employeeResponse.map((employee) => ({
+        id: employee.id,
+        name: employee.name,
+        avatar: employee.avatar,
+      }));
+
+      const recordMap = new Map<string, AttendanceRecordSummary>(
+        todaysAttendance.map((record): [string, AttendanceRecordSummary] => [record.employeeId, record])
+      );
+
+      const mergedRows: AttendanceRow[] = employeeRows
+        .map((employee) => {
+          const record = recordMap.get(employee.id);
+
+          if (!record) {
+            return {
+              id: `missing-${employee.id}`,
+              recordId: null,
+              employeeId: employee.id,
+              employeeName: employee.name,
+              avatar: avatarInitials(employee.name, employee.avatar),
+              date: formatShortDate(new Date()),
+              clockIn: null,
+              clockOut: null,
+              rawClockIn: null,
+              rawClockOut: null,
+              hours: null,
+              status: 'Absent' as const,
+              overtime: 0,
+              editedByHr: false,
+            };
+          }
+
+          return {
+            id: record.id,
+            recordId: record.id,
+            employeeId: record.employeeId,
+            employeeName: record.employee?.name ?? employee.name,
+            avatar: avatarInitials(record.employee?.name ?? employee.name, record.employee?.avatar ?? employee.avatar),
+            date: attendanceDisplayDate(record),
+            clockIn: record.clockIn,
+            clockOut: record.clockOut,
+            rawClockIn: record.clockIn,
+            rawClockOut: record.clockOut,
+            hours: record.hours,
+            status: attendanceStatusLabel(record.status),
+            overtime: Number(record.overtime ?? 0),
+            editedByHr: Boolean(record.editedByHr),
+          };
+        })
+        .sort((a, b) => a.employeeName.localeCompare(b.employeeName));
+
+      setRecords(mergedRows);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load attendance records.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    let cancelled = false;
-
-    async function loadAttendance(showLoader = true) {
-      if (showLoader) {
-        setLoading(true);
-      }
-      setError(null);
-
-      try {
-        const today = formatYmd(new Date());
-        const [employeeResponse, attendanceResponse] = await Promise.all([
-          employees.list({ status: 'ACTIVE' }),
-          attendance.list(),
-        ]);
-
-        if (cancelled) return;
-
-        const todaysAttendance = attendanceResponse.filter(
-          (record) => attendanceRecordDayKey(record) === today
-        );
-
-        const employeeRows: EmployeeSummary[] = employeeResponse.map((employee) => ({
-          id: employee.id,
-          name: employee.name,
-          avatar: employee.avatar,
-        }));
-
-        const recordMap = new Map<string, AttendanceRecordSummary>(
-          todaysAttendance.map((record): [string, AttendanceRecordSummary] => [record.employeeId, record])
-        );
-
-        const mergedRows = employeeRows
-          .map((employee) => {
-            const record = recordMap.get(employee.id);
-
-            if (!record) {
-              return {
-                id: `missing-${employee.id}`,
-                employeeId: employee.id,
-                employeeName: employee.name,
-                avatar: avatarInitials(employee.name, employee.avatar),
-                date: formatShortDate(new Date()),
-                clockIn: null,
-                clockOut: null,
-                hours: null,
-                status: 'Absent' as const,
-                overtime: 0,
-              };
-            }
-
-            return {
-              id: record.id,
-              employeeId: record.employeeId,
-              employeeName: record.employee?.name ?? employee.name,
-              avatar: avatarInitials(record.employee?.name ?? employee.name, record.employee?.avatar ?? employee.avatar),
-              date: attendanceDisplayDate(record),
-              clockIn: record.clockIn,
-              clockOut: record.clockOut,
-              hours: record.hours,
-              status: attendanceStatusLabel(record.status),
-              overtime: Number(record.overtime ?? 0),
-            };
-          })
-          .sort((a, b) => a.employeeName.localeCompare(b.employeeName));
-
-        setRecords(mergedRows);
-      } catch (err) {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Failed to load attendance records.');
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      }
-    }
-
     void loadAttendance();
-
     const intervalId = window.setInterval(() => {
       void loadAttendance(false);
     }, 15000);
+    return () => window.clearInterval(intervalId);
+  }, [loadAttendance]);
 
-    return () => {
-      cancelled = true;
-      window.clearInterval(intervalId);
-    };
-  }, []);
+  function openEdit(row: AttendanceRow) {
+    if (!row.recordId) return;
+    const apiStatus = ((): AttendanceRecordSummary['status'] => {
+      switch (row.status) {
+        case 'Present': return 'PRESENT';
+        case 'Late': return 'LATE';
+        case 'Half Day': return 'HALF_DAY';
+        case 'Absent': return 'ABSENT';
+        default: return 'PRESENT';
+      }
+    })();
+    setEditing(row);
+    setEditForm({
+      clockIn: isoToLocalInput(row.rawClockIn),
+      clockOut: isoToLocalInput(row.rawClockOut),
+      status: apiStatus,
+      notes: '',
+    });
+    setEditError('');
+  }
+
+  async function saveEdit() {
+    if (!editing?.recordId) return;
+    setEditError('');
+    setSaving(true);
+    try {
+      await attendance.update(editing.recordId, {
+        clockIn: localInputToIso(editForm.clockIn),
+        clockOut: editForm.clockOut ? localInputToIso(editForm.clockOut) : null,
+        status: editForm.status,
+        notes: editForm.notes || null,
+      });
+      setEditing(null);
+      await loadAttendance(false);
+    } catch (err) {
+      setEditError(err instanceof Error ? err.message : 'Failed to save changes');
+    } finally {
+      setSaving(false);
+    }
+  }
 
   const present = useMemo(
     () => records.filter((record) => ['Present', 'Late', 'Half Day'].includes(record.status)).length,
@@ -187,7 +258,7 @@ export default function Attendance() {
           <table className="w-full min-w-[700px]">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50">
-                {['Employee', 'Date', 'Clock In', 'Clock Out', 'Worked', 'Status'].map((heading) => (
+                {['Employee', 'Date', 'Clock In', 'Clock Out', 'Worked', 'Status', ''].map((heading) => (
                   <th
                     key={heading}
                     className="text-left text-slate-500 text-xs font-semibold uppercase tracking-wider px-5 py-3.5"
@@ -200,13 +271,13 @@ export default function Attendance() {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="px-5 py-8 text-sm text-slate-500 text-center">
+                  <td colSpan={7} className="px-5 py-8 text-sm text-slate-500 text-center">
                     Loading attendance records...
                   </td>
                 </tr>
               ) : records.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-5 py-8 text-sm text-slate-500 text-center">
+                  <td colSpan={7} className="px-5 py-8 text-sm text-slate-500 text-center">
                     No active employees found for this organization.
                   </td>
                 </tr>
@@ -231,7 +302,30 @@ export default function Attendance() {
                       {formatWorkedFromClocks(record.clockIn, record.clockOut, record.hours)}
                     </td>
                     <td className="px-5 py-3.5">
-                      <Badge status={record.status} />
+                      <div className="flex items-center gap-2">
+                        <Badge status={record.status} />
+                        {record.editedByHr && (
+                          <span
+                            className="text-[10px] uppercase tracking-wider text-amber-600 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded"
+                            title="Manually edited by HR; sync will not overwrite."
+                          >
+                            edited
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="px-5 py-3.5 text-right">
+                      {record.recordId ? (
+                        <button
+                          onClick={() => openEdit(record)}
+                          className="p-1.5 text-slate-500 hover:text-teal-600 rounded"
+                          title="Edit attendance record"
+                        >
+                          <Pencil size={14} />
+                        </button>
+                      ) : (
+                        <span className="text-slate-300 text-xs">—</span>
+                      )}
                     </td>
                   </tr>
                 ))
@@ -240,6 +334,87 @@ export default function Attendance() {
           </table>
         </div>
       </div>
+
+      <Modal
+        isOpen={Boolean(editing)}
+        onClose={() => setEditing(null)}
+        title={editing ? `Edit attendance — ${editing.employeeName}` : 'Edit attendance'}
+      >
+        {editing && (
+          <div className="space-y-4">
+            <p className="text-xs text-slate-500">
+              Saving will mark this record as manually edited. Future device syncs won't overwrite it.
+            </p>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="text-slate-500 text-xs mb-1 block">Clock In</label>
+                <input
+                  type="datetime-local"
+                  value={editForm.clockIn}
+                  onChange={(e) => setEditForm((p) => ({ ...p, clockIn: e.target.value }))}
+                  className="w-full bg-slate-50 border border-slate-200 text-slate-800 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400"
+                />
+              </div>
+              <div>
+                <label className="text-slate-500 text-xs mb-1 block">Clock Out</label>
+                <input
+                  type="datetime-local"
+                  value={editForm.clockOut}
+                  onChange={(e) => setEditForm((p) => ({ ...p, clockOut: e.target.value }))}
+                  className="w-full bg-slate-50 border border-slate-200 text-slate-800 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="text-slate-500 text-xs mb-1 block">Status</label>
+              <select
+                value={editForm.status}
+                onChange={(e) =>
+                  setEditForm((p) => ({ ...p, status: e.target.value as AttendanceRecordSummary['status'] }))
+                }
+                className="w-full bg-slate-50 border border-slate-200 text-slate-800 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400"
+              >
+                <option value="PRESENT">PRESENT</option>
+                <option value="LATE">LATE</option>
+                <option value="HALF_DAY">HALF_DAY</option>
+                <option value="ABSENT">ABSENT</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-slate-500 text-xs mb-1 block">Notes</label>
+              <textarea
+                value={editForm.notes}
+                onChange={(e) => setEditForm((p) => ({ ...p, notes: e.target.value }))}
+                rows={2}
+                placeholder="Reason for adjustment, if any."
+                className="w-full bg-slate-50 border border-slate-200 text-slate-800 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400"
+              />
+            </div>
+
+            {editError && (
+              <div className="bg-red-50 border border-red-200 text-red-600 text-sm px-3 py-2 rounded-lg">
+                {editError}
+              </div>
+            )}
+
+            <div className="flex justify-end gap-3 pt-1">
+              <button
+                onClick={() => setEditing(null)}
+                className="px-4 py-2 text-sm text-slate-500 hover:text-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={saveEdit}
+                disabled={saving}
+                className="px-5 py-2 bg-teal-500 hover:bg-teal-600 disabled:opacity-60 text-white text-sm font-medium rounded-lg"
+              >
+                {saving ? 'Saving...' : 'Save changes'}
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </PageWrapper>
   );
 }

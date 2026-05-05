@@ -23,15 +23,9 @@ function useDialogContext() {
   return context;
 }
 
-function useOverlayLifecycle(open: boolean, onOpenChange: (open: boolean) => void) {
+function useDialogKeyboardClose(open: boolean, onOpenChange: (open: boolean) => void) {
   useEffect(() => {
     if (!open) return;
-
-    const previousBodyOverflow = document.body.style.overflow;
-    const previousHtmlOverflow = document.documentElement.style.overflow;
-
-    document.body.style.overflow = 'hidden';
-    document.documentElement.style.overflow = 'hidden';
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -40,13 +34,25 @@ function useOverlayLifecycle(open: boolean, onOpenChange: (open: boolean) => voi
     };
 
     window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onOpenChange]);
+}
+
+function useBodyScrollLock(open: boolean, enabled: boolean) {
+  useEffect(() => {
+    if (!open || !enabled) return;
+
+    const previousBodyOverflow = document.body.style.overflow;
+    const previousHtmlOverflow = document.documentElement.style.overflow;
+
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
 
     return () => {
       document.body.style.overflow = previousBodyOverflow;
       document.documentElement.style.overflow = previousHtmlOverflow;
-      window.removeEventListener('keydown', onKeyDown);
     };
-  }, [open, onOpenChange]);
+  }, [open, enabled]);
 }
 
 export function Dialog({
@@ -68,14 +74,21 @@ export function Dialog({
 export function DialogContent({
   children,
   className,
+  containerClassName,
+  overlayClassName,
   showClose = true,
+  lockScroll = true,
 }: {
   children: ReactNode;
   className?: string;
+  containerClassName?: string;
+  overlayClassName?: string;
   showClose?: boolean;
+  lockScroll?: boolean;
 }) {
   const { open, onOpenChange } = useDialogContext();
-  useOverlayLifecycle(open, onOpenChange);
+  useDialogKeyboardClose(open, onOpenChange);
+  useBodyScrollLock(open, lockScroll);
 
   if (!open) return null;
 
@@ -84,10 +97,18 @@ export function DialogContent({
       <button
         type="button"
         aria-label="Close dialog"
-        className="absolute inset-0 bg-slate-900/20 backdrop-blur-[2px]"
+        className={clsx(
+          'absolute inset-0 bg-slate-900/20 backdrop-blur-[2px]',
+          overlayClassName
+        )}
         onClick={() => onOpenChange(false)}
       />
-      <div className="relative z-10 flex min-h-dvh items-start justify-center p-4 sm:items-center sm:p-6">
+      <div
+        className={clsx(
+          'relative z-10 flex min-h-dvh items-start justify-center p-4 sm:items-center sm:p-6',
+          containerClassName
+        )}
+      >
         <div
           className={clsx(
             'relative flex w-full max-w-lg max-h-[calc(100dvh-2rem)] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl',

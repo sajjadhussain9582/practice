@@ -143,6 +143,30 @@ export interface OrganizationDetails extends OrganizationSummary {
   }>;
 }
 
+export interface ShiftPolicyRecord {
+  id: string;
+  orgId: string;
+  name: string;
+  startTime: string;
+  endTime: string;
+  graceMinutes: number;
+  halfDayThresholdMinutes: number;
+  timezone: string;
+  isDefault: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ShiftPolicyPayload {
+  name: string;
+  startTime: string;
+  endTime: string;
+  graceMinutes?: number;
+  halfDayThresholdMinutes?: number;
+  timezone?: string;
+  isDefault?: boolean;
+}
+
 export interface EmployeeRecord {
   id: string;
   name: string;
@@ -157,6 +181,8 @@ export interface EmployeeRecord {
   salary: number;
   managerId?: string | null;
   deviceUserId?: string | null;
+  shiftPolicyId?: string | null;
+  shiftPolicy?: ShiftPolicyRecord | null;
   leaveBalance?: LeaveBalanceRecord | null;
 }
 
@@ -174,6 +200,8 @@ export interface EmployeePayload {
   tempPassword?: string;
   status?: 'ACTIVE' | 'INACTIVE' | 'ON_LEAVE';
   deviceUserId?: string | null;
+  shiftPolicyId?: string | null;
+  password?: string;
 }
 
 export interface DeviceRecord {
@@ -198,6 +226,7 @@ export interface AttendanceRecordSummary {
   id: string;
   orgId: string;
   employeeId: string;
+  shiftPolicyId?: string | null;
   date: string;
   clockIn: string | null;
   clockOut: string | null;
@@ -205,12 +234,20 @@ export interface AttendanceRecordSummary {
   overtime: number;
   status: 'PRESENT' | 'ABSENT' | 'LATE' | 'HALF_DAY';
   notes?: string | null;
+  editedByHr?: boolean;
   employee?: {
     id: string;
     name: string;
     avatar?: string | null;
     department?: string | null;
   };
+}
+
+export interface AttendanceUpdatePayload {
+  clockIn?: string | null;
+  clockOut?: string | null;
+  status?: AttendanceRecordSummary['status'];
+  notes?: string | null;
 }
 
 export interface PayrollRecordSummary {
@@ -378,6 +415,22 @@ export const attendance = {
   today: () => request<AttendanceRecordSummary | null>('/api/attendance/today', { cache: 'no-store' }),
   clockIn: () => request<AttendanceRecordSummary>('/api/attendance/clock-in', { method: 'POST', cache: 'no-store' }),
   clockOut: () => request<AttendanceRecordSummary>('/api/attendance/clock-out', { method: 'POST', cache: 'no-store' }),
+  update: (id: string, data: AttendanceUpdatePayload) =>
+    request<AttendanceRecordSummary>(`/api/attendance/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
+};
+
+// ─── Shift Policies ──────────────────────────────────────────────────────────
+export const shifts = {
+  list: () => request<ShiftPolicyRecord[]>('/api/shifts'),
+  create: (data: ShiftPolicyPayload) =>
+    request<ShiftPolicyRecord>('/api/shifts', { method: 'POST', body: JSON.stringify(data) }),
+  update: (id: string, data: Partial<ShiftPolicyPayload>) =>
+    request<ShiftPolicyRecord>(`/api/shifts/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  remove: (id: string) =>
+    request<{ message: string }>(`/api/shifts/${id}`, { method: 'DELETE' }),
 };
 
 // ─── Payroll ──────────────────────────────────────────────────────────────────
