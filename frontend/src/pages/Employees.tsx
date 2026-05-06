@@ -1097,7 +1097,7 @@ export default function Employees() {
                       {emp.role}
                     </td>
                     <td className="px-5 py-3.5 text-slate-500 text-sm">
-                      📍 {emp.location || "—"}
+                      {emp.location || "—"}
                     </td>
                     <td className="px-5 py-3.5">
                       <Badge status={statusLabel[emp.status]} />

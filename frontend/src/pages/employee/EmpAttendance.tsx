@@ -29,6 +29,8 @@ type AttendanceRow = {
   status: string;
 };
 
+type ViewTab = 'monthly' | 'detailed';
+
 /** Client-side active work timer while clocked in (pause/resume). Synced to localStorage per day. */
 type LocalTimer = {
   serverClockInIso: string;
@@ -75,6 +77,33 @@ function formatDuration(ms: number): string {
   const m = Math.floor((s % 3600) / 60);
   const sec = s % 60;
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+}
+
+function toDateKey(iso: string): string {
+  const d = new Date(iso);
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function fmtRangeDate(key: string): string {
+  const d = new Date(`${key}T00:00:00`);
+  return d.toLocaleDateString('en-US', { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' });
+}
+
+function buildDateRange(fromDate: string, toDate: string): string[] {
+  const keys: string[] = [];
+  const current = new Date(`${fromDate}T00:00:00`);
+  const end = new Date(`${toDate}T00:00:00`);
+  while (current <= end) {
+    const year = current.getFullYear();
+    const month = String(current.getMonth() + 1).padStart(2, '0');
+    const day = String(current.getDate()).padStart(2, '0');
+    keys.push(`${year}-${month}-${day}`);
+    current.setDate(current.getDate() + 1);
+  }
+  return keys;
 }
 
 const DONUT_PX = 216;
@@ -125,6 +154,21 @@ function WorkDonut({ progress }: { progress: number }) {
   );
 }
 
+function TabButton({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      onClick={onClick}
+      className={`px-4 py-2 text-sm font-medium rounded-lg transition-colors ${
+        active
+          ? 'bg-teal-500 text-white shadow-sm'
+          : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100'
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
 export default function EmpAttendance() {
   const { user, isAuthenticated } = useAuth();
   const [history, setHistory] = useState<AttendanceRow[]>([]);
@@ -138,6 +182,9 @@ export default function EmpAttendance() {
   const [tick, setTick] = useState(0);
   const [showClockOutModal, setShowClockOutModal] = useState(false);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [historyView, setHistoryView] = useState<ViewTab>('monthly');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
 
   const employeeId = user?.employeeId ?? '';
 
@@ -301,6 +348,30 @@ export default function EmpAttendance() {
       return matchSearch && matchStatus;
     });
   }, [history, search, statusFilter]);
+
+  const historyByDate = useMemo(() => {
+    return history.reduce<Record<string, AttendanceRow>>((acc, row) => {
+      acc[toDateKey(row.date)] = row;
+      return acc;
+    }, {});
+  }, [history]);
+
+  const allDateKeys = useMemo(() => Object.keys(historyByDate).sort(), [historyByDate]);
+  const minDateKey = allDateKeys[0] ?? '';
+  const maxDateKey = allDateKeys[allDateKeys.length - 1] ?? '';
+  const effectiveFrom = fromDate || minDateKey;
+  const effectiveTo = toDate || maxDateKey;
+  const isInvalidRange = Boolean(effectiveFrom && effectiveTo && effectiveFrom > effectiveTo);
+
+  const dayRows = useMemo(() => {
+    if (isInvalidRange || !effectiveFrom || !effectiveTo) return [];
+    return buildDateRange(effectiveFrom, effectiveTo).map((dateKey) => {
+      const record = historyByDate[dateKey];
+      const netHours = record?.hours ?? 0;
+      const progress = Math.max(0, Math.min(100, Math.round((netHours / 8) * 100)));
+      return { dateKey, record, netHours, progress };
+    });
+  }, [historyByDate, effectiveFrom, effectiveTo, isInvalidRange]);
 
   const present = history.filter(r => r.status === 'PRESENT').length;
   const late = history.filter(r => r.status === 'LATE').length;
@@ -517,89 +588,176 @@ export default function EmpAttendance() {
       </Modal>
 
       <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+        <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-slate-900 font-semibold text-base">Attendance History</h2>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
-              <input
-                type="text"
-                placeholder="Search date or status..."
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                className="bg-white border border-slate-200 text-slate-700 placeholder-slate-400 text-sm rounded-lg px-4 py-2 w-56 pr-8 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400 shadow-sm"
-              />
-              {search && (
-                <button
-                  type="button"
-                  onClick={() => setSearch('')}
-                  aria-label="Clear search"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-base leading-none"
-                >
-                  ×
-                </button>
-              )}
-            </div>
-            <select
-              value={statusFilter}
-              onChange={(event) => setStatusFilter(event.target.value as 'All Statuses' | AttendanceRow['status'])}
-              className="bg-white border border-slate-200 text-slate-700 text-sm rounded-lg px-3 py-2 focus:outline-none shadow-sm"
-            >
-              {['All Statuses', 'PRESENT', 'LATE', 'HALF_DAY', 'ABSENT'].map((value) => (
-                <option key={value}>{value}</option>
-              ))}
-            </select>
+          <div className="flex gap-2">
+            <TabButton active={historyView === 'monthly'} onClick={() => setHistoryView('monthly')}>
+              Monthly Summary
+            </TabButton>
+            <TabButton active={historyView === 'detailed'} onClick={() => setHistoryView('detailed')}>
+              Details ({history.length})
+            </TabButton>
           </div>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="bg-slate-50 border-b border-slate-100">
-                <th className="text-left text-slate-500 font-medium px-5 py-3">Date</th>
-                <th className="text-left text-slate-500 font-medium px-5 py-3">Clock In</th>
-                <th className="text-left text-slate-500 font-medium px-5 py-3">Clock Out</th>
-                <th className="text-left text-slate-500 font-medium px-5 py-3">Duration</th>
-                <th className="text-left text-slate-500 font-medium px-5 py-3">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-50">
-              {loading ? (
-                <tr>
-                  <td colSpan={5} className="px-5 py-8 text-center text-slate-400">
-                    Loading…
-                  </td>
-                </tr>
-              ) : history.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="px-5 py-8 text-center text-slate-400">
-                    No attendance records yet
-                  </td>
-                </tr>
-              ) : filteredHistory.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="px-5 py-8 text-center text-slate-400">
-                    No attendance records match your current search/filter
-                  </td>
-                </tr>
-              ) : (
-                filteredHistory.map(r => (
-                  <tr key={r.id} className="hover:bg-slate-50 transition-colors">
-                    <td className="px-5 py-3 text-slate-700 font-medium">
-                      {attendanceDisplayDate(r)}
-                    </td>
-                    <td className="px-5 py-3 text-slate-600">{formatTime12h(r.clockIn) ?? '—'}</td>
-                    <td className="px-5 py-3 text-slate-600">{formatTime12h(r.clockOut) ?? '—'}</td>
-                    <td className="px-5 py-3 text-slate-600 text-xs sm:text-sm">
-                      {formatWorkedFromClocks(r.clockIn, r.clockOut, r.hours)}
-                    </td>
-                    <td className="px-5 py-3">
-                      <Badge status={attendanceStatusLabel(r.status)} />
-                    </td>
+
+        {historyView === 'monthly' && (
+          <div className="p-5 space-y-4">
+            <div className="bg-slate-50 rounded-lg p-4 flex flex-wrap items-end gap-3">
+              <div>
+                <label className="text-xs font-semibold text-slate-600 block mb-1">From Date</label>
+                <input
+                  type="date"
+                  value={fromDate}
+                  onChange={(event) => setFromDate(event.target.value)}
+                  className="bg-white border border-slate-200 text-slate-700 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400 shadow-sm"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-600 block mb-1">To Date</label>
+                <input
+                  type="date"
+                  value={toDate}
+                  onChange={(event) => setToDate(event.target.value)}
+                  className="bg-white border border-slate-200 text-slate-700 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400 shadow-sm"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setFromDate('');
+                  setToDate('');
+                }}
+                className="text-xs text-slate-500 hover:text-slate-700 font-medium px-3 py-2"
+              >
+                Clear
+              </button>
+              <span className="text-xs text-slate-500 ml-auto">{dayRows.length} days in view</span>
+            </div>
+
+            {isInvalidRange ? (
+              <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                Invalid range: From date must be before To date.
+              </div>
+            ) : dayRows.length === 0 ? (
+              <div className="text-center py-8 text-slate-400 text-sm">
+                No attendance records found for the selected range.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {dayRows.map(({ dateKey, record, progress }) => (
+                  <div key={dateKey} className="border border-slate-200 rounded-lg p-4">
+                    <div className="flex items-start justify-between gap-3 mb-3">
+                      <h3 className="font-semibold text-slate-900 text-sm">{fmtRangeDate(dateKey)}</h3>
+                      <div
+                        className="relative h-12 w-12 rounded-full"
+                        style={{ background: `conic-gradient(#14b8a6 ${progress}%, #e2e8f0 ${progress}% 100%)` }}
+                      >
+                        <div className="absolute inset-[5px] rounded-full bg-white flex items-center justify-center text-[10px] font-semibold text-slate-700">
+                          {progress}%
+                        </div>
+                      </div>
+                    </div>
+                    <div className="space-y-2 text-xs">
+                      <div className="flex items-center justify-between"><span className="text-slate-500">Status</span><Badge status={record ? attendanceStatusLabel(record.status) : 'No Record'} /></div>
+                      <div className="flex items-center justify-between"><span className="text-slate-500">Clock In</span><span className="font-medium text-slate-700">{formatTime12h(record?.clockIn ?? null) ?? '—'}</span></div>
+                      <div className="flex items-center justify-between"><span className="text-slate-500">Clock Out</span><span className="font-medium text-slate-700">{formatTime12h(record?.clockOut ?? null) ?? '—'}</span></div>
+                      <div className="flex items-center justify-between border-t border-slate-100 pt-2 font-semibold"><span className="text-slate-700">Net Hours</span><span className="text-slate-800">{record?.hours != null ? `${record.hours}h` : '—'}</span></div>
+                      <div className="flex items-center justify-between"><span className="text-slate-500">Target Completion</span><span className="font-medium text-teal-700">{progress}%</span></div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {historyView === 'detailed' && (
+          <>
+            <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <input
+                    type="text"
+                    placeholder="Search date or status..."
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                    className="bg-white border border-slate-200 text-slate-700 placeholder-slate-400 text-sm rounded-lg px-4 py-2 w-56 pr-8 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400 shadow-sm"
+                  />
+                  {search && (
+                    <button
+                      type="button"
+                      onClick={() => setSearch('')}
+                      aria-label="Clear search"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-base leading-none"
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
+                <select
+                  value={statusFilter}
+                  onChange={(event) => setStatusFilter(event.target.value as 'All Statuses' | AttendanceRow['status'])}
+                  className="bg-white border border-slate-200 text-slate-700 text-sm rounded-lg px-3 py-2 focus:outline-none shadow-sm"
+                >
+                  {['All Statuses', 'PRESENT', 'LATE', 'HALF_DAY', 'ABSENT'].map((value) => (
+                    <option key={value}>{value}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-100">
+                    <th className="text-left text-slate-500 font-medium px-5 py-3">Date</th>
+                    <th className="text-left text-slate-500 font-medium px-5 py-3">Clock In</th>
+                    <th className="text-left text-slate-500 font-medium px-5 py-3">Clock Out</th>
+                    <th className="text-left text-slate-500 font-medium px-5 py-3">Duration</th>
+                    <th className="text-left text-slate-500 font-medium px-5 py-3">Status</th>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+                </thead>
+                <tbody className="divide-y divide-slate-50">
+                  {loading ? (
+                    <tr>
+                      <td colSpan={5} className="px-5 py-8 text-center text-slate-400">
+                        Loading…
+                      </td>
+                    </tr>
+                  ) : history.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="px-5 py-8 text-center text-slate-400">
+                        No attendance records yet
+                      </td>
+                    </tr>
+                  ) : filteredHistory.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="px-5 py-8 text-center text-slate-400">
+                        No attendance records match your current search/filter
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredHistory.map(r => (
+                      <tr key={r.id} className="hover:bg-slate-50 transition-colors">
+                        <td className="px-5 py-3 text-slate-700 font-medium">
+                          {attendanceDisplayDate(r)}
+                        </td>
+                        <td className="px-5 py-3 text-slate-600">{formatTime12h(r.clockIn) ?? '—'}</td>
+                        <td className="px-5 py-3 text-slate-600">{formatTime12h(r.clockOut) ?? '—'}</td>
+                        <td className="px-5 py-3 text-slate-600 text-xs sm:text-sm">
+                          {formatWorkedFromClocks(r.clockIn, r.clockOut, r.hours)}
+                        </td>
+                        <td className="px-5 py-3">
+                          <Badge status={attendanceStatusLabel(r.status)} />
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
       </div>
     </PageWrapper>
   );
