@@ -72,6 +72,10 @@ function avatarFor(name: string, fallback?: string | null): string {
   );
 }
 
+function formatDeviceUserLabel(user: DeviceUser): string {
+  return `${user.uid}${user.name ? ` — ${user.name}` : ""}`;
+}
+
 function generatePassword(length = 12): string {
   const upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
   const lower = "abcdefghijkmnopqrstuvwxyz";
@@ -178,25 +182,37 @@ function ActionsMenu({
       {open && (
         <div className="absolute right-0 top-full mt-1 z-30 w-36 bg-white border border-slate-200 rounded-lg shadow-lg py-1">
           <button
-            onClick={() => { setOpen(false); onView(); }}
+            onClick={() => {
+              setOpen(false);
+              onView();
+            }}
             className="w-full px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 inline-flex items-center gap-2"
           >
             <ScanEye size={14} /> View
           </button>
           <button
-            onClick={() => { setOpen(false); onEdit(); }}
+            onClick={() => {
+              setOpen(false);
+              onEdit();
+            }}
             className="w-full px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 inline-flex items-center gap-2"
           >
             <Pencil size={14} /> Edit
           </button>
           <button
-            onClick={() => { setOpen(false); onHistory(); }}
+            onClick={() => {
+              setOpen(false);
+              onHistory();
+            }}
             className="w-full px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 inline-flex items-center gap-2"
           >
             <History size={14} /> View History
           </button>
           <button
-            onClick={() => { setOpen(false); onDelete(); }}
+            onClick={() => {
+              setOpen(false);
+              onDelete();
+            }}
             className="w-full px-3 py-2 text-left text-sm text-red-600 hover:bg-red-50 inline-flex items-center gap-2"
           >
             <Trash2 size={14} /> Delete
@@ -255,12 +271,58 @@ function AddEmployeeFields({
   deviceUsersError: string;
   shiftList: ShiftPolicyRecord[];
 }) {
+  const [deviceUserSearch, setDeviceUserSearch] = useState("");
+  const [deviceUserDropdownOpen, setDeviceUserDropdownOpen] = useState(false);
+  const deviceUserDropdownRef = useRef<HTMLDivElement>(null);
+
   const update = <K extends keyof AddFormState>(
     key: K,
     value: AddFormState[K],
   ) => {
     setForm((prev) => ({ ...prev, [key]: value }));
   };
+
+  useEffect(() => {
+    setDeviceUserSearch("");
+    setDeviceUserDropdownOpen(false);
+  }, [form.deviceId]);
+
+  useEffect(() => {
+    const selectedUser = deviceUsers.find(
+      (user) => user.uid === form.deviceUserId,
+    );
+    if (selectedUser) {
+      setDeviceUserSearch(formatDeviceUserLabel(selectedUser));
+      return;
+    }
+    if (!form.deviceUserId) {
+      setDeviceUserSearch("");
+    }
+  }, [deviceUsers, form.deviceUserId]);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        deviceUserDropdownRef.current &&
+        !deviceUserDropdownRef.current.contains(event.target as Node)
+      ) {
+        setDeviceUserDropdownOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const filteredDeviceUsers = useMemo(() => {
+    const query = deviceUserSearch.trim().toLowerCase();
+    if (!query) return deviceUsers;
+    return deviceUsers.filter((user) => {
+      const name = user.name?.toLowerCase() ?? "";
+      return user.uid.toLowerCase().includes(query) || name.includes(query);
+    });
+  }, [deviceUserSearch, deviceUsers]);
+
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-4">
@@ -359,26 +421,72 @@ function AddEmployeeFields({
             <label className="text-slate-500 text-xs mb-1 block">
               Device User ID
             </label>
-            <select
-              value={form.deviceUserId}
-              onChange={(e) => update("deviceUserId", e.target.value)}
-              disabled={!form.deviceId || deviceUsersLoading}
-              className="w-full bg-white border border-slate-200 text-slate-800 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400 disabled:opacity-60"
-            >
-              <option value="">
-                {!form.deviceId
-                  ? "Pick a device first"
-                  : deviceUsersLoading
-                    ? "Loading users..."
-                    : "— Not paired —"}
-              </option>
-              {deviceUsers.map((u) => (
-                <option key={u.uid} value={u.uid}>
-                  {u.uid}
-                  {u.name ? ` — ${u.name}` : ""}
-                </option>
-              ))}
-            </select>
+            <div ref={deviceUserDropdownRef} className="relative">
+              <input
+                type="text"
+                value={deviceUserSearch}
+                onFocus={() => {
+                  if (form.deviceId && !deviceUsersLoading) {
+                    setDeviceUserDropdownOpen(true);
+                  }
+                }}
+                onChange={(e) => {
+                  setDeviceUserSearch(e.target.value);
+                  update("deviceUserId", "");
+                  if (form.deviceId && !deviceUsersLoading) {
+                    setDeviceUserDropdownOpen(true);
+                  }
+                }}
+                placeholder={
+                  !form.deviceId
+                    ? "Pick a device first"
+                    : deviceUsersLoading
+                      ? "Loading users..."
+                      : "Search by user ID or name"
+                }
+                disabled={!form.deviceId || deviceUsersLoading}
+                className="w-full bg-white border border-slate-200 text-slate-800 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400 disabled:opacity-60"
+              />
+              {deviceUserDropdownOpen &&
+                form.deviceId &&
+                !deviceUsersLoading && (
+                  <div className="absolute left-0 right-0 top-full z-30 mt-1 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        update("deviceUserId", "");
+                        setDeviceUserSearch("");
+                        setDeviceUserDropdownOpen(false);
+                      }}
+                      className="block w-full border-b border-slate-100 px-3 py-2 text-left text-sm text-slate-500 hover:bg-slate-50"
+                    >
+                      — Not paired —
+                    </button>
+                    {filteredDeviceUsers.length > 0 ? (
+                      <div className="max-h-48 overflow-y-auto py-1">
+                        {filteredDeviceUsers.map((user) => (
+                          <button
+                            key={user.uid}
+                            type="button"
+                            onClick={() => {
+                              update("deviceUserId", user.uid);
+                              setDeviceUserSearch(formatDeviceUserLabel(user));
+                              setDeviceUserDropdownOpen(false);
+                            }}
+                            className="block w-full px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
+                          >
+                            {formatDeviceUserLabel(user)}
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="px-3 py-2 text-sm text-slate-500">
+                        No matching users
+                      </div>
+                    )}
+                  </div>
+                )}
+            </div>
             {deviceUsersError && (
               <p className="text-[11px] text-red-500 mt-1">
                 {deviceUsersError}
@@ -692,6 +800,9 @@ export default function Employees() {
   const [deviceUsersLoading, setDeviceUsersLoading] = useState(false);
   const [deviceUsersError, setDeviceUsersError] = useState("");
 
+  const isOverlayOpen =
+    showAdd || Boolean(viewing) || Boolean(editing) || Boolean(deleting);
+
   // Stable ref so toast identity changes never re-trigger fetchEmployees
   const toastRef = useRef(toast);
   useEffect(() => {
@@ -758,8 +869,8 @@ export default function Employees() {
   }, [activeDeviceId]);
 
   const filtered = useMemo(() => {
-    // When a drawer is open, skip filters so the background table stays populated
-    if (editing) return rows;
+    // Keep table stable while any overlay is open.
+    if (isOverlayOpen) return rows;
     return rows.filter((emp) => {
       const matchSearch =
         emp.name.toLowerCase().includes(search.toLowerCase()) ||
@@ -767,7 +878,7 @@ export default function Employees() {
       const matchDept = dept === "All Departments" || emp.department === dept;
       return matchSearch && matchDept;
     });
-  }, [rows, search, dept, editing]);
+  }, [rows, search, dept, isOverlayOpen]);
 
   // ─── Create ────────────────────────────────────────────────────────────────
   async function handleAdd() {
@@ -902,9 +1013,11 @@ export default function Employees() {
       <PageHeader
         title="Employee Directory"
         subtitle={`${filtered.length} employees across ${dept === "All Departments" ? "all departments" : dept}`}
-        searchPlaceholder="Search by name or email..."
-        searchValue={search}
-        onSearch={setSearch}
+        searchPlaceholder={
+          isOverlayOpen ? undefined : "Search by name or email..."
+        }
+        searchValue={isOverlayOpen ? undefined : search}
+        onSearch={isOverlayOpen ? undefined : setSearch}
       >
         <select
           value={dept}
@@ -1000,7 +1113,9 @@ export default function Employees() {
                         onView={() => setViewing(emp)}
                         onEdit={() => openEdit(emp)}
                         onDelete={() => openDelete(emp)}
-                        onHistory={() => navigate(`/employees/${emp.id}/history`)}
+                        onHistory={() =>
+                          navigate(`/employees/${emp.id}/history`)
+                        }
                       />
                     </td>
                   </tr>
