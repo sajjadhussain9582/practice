@@ -2,9 +2,11 @@ import * as cron from 'node-cron';
 import prisma from '../../lib/prisma';
 import { ZKTecoDeviceService } from '../zkteco/zkteco.device-service';
 import { attendanceQueue } from '../queue/attendance-queue';
+import { AttendanceEngine } from '../AttendanceEngine';
 
 export class SyncSchedulerService {
   private static isRunning = false;
+  private static isReconciling = false;
 
   public static start() {
     console.log('Starting SyncSchedulerService cron job...');
@@ -37,6 +39,29 @@ export class SyncSchedulerService {
        } finally {
          this.isRunning = false;
        }
+    });
+
+    // Rule 3 — Missing clock-out recovery.
+    // Runs every 30 minutes. Finds all attendance sessions where the shift window
+    // has passed but clockOut is still null (device never sent a clock-out, or the
+    // employee forgot to scan out) and auto-closes them at min(now, shiftEnd).
+    const reconcileInterval = process.env.ATTENDANCE_RECONCILE_INTERVAL || '*/30 * * * *';
+    cron.schedule(reconcileInterval, async () => {
+      if (this.isReconciling) {
+        console.log('Previous reconciliation still running, skipping this tick.');
+        return;
+      }
+      this.isReconciling = true;
+      try {
+        const closed = await AttendanceEngine.reconcileOpenSessions();
+        if (closed > 0) {
+          console.log(`Reconciliation: auto-closed ${closed} open session(s).`);
+        }
+      } catch (err) {
+        console.error('Error during attendance reconciliation:', err);
+      } finally {
+        this.isReconciling = false;
+      }
     });
   }
 

@@ -33,38 +33,45 @@ export const attendanceWorker = new Worker('AttendanceSync', async (job: Job<Att
     return;
   }
 
-  // Deduplication: Actually already safely handled by Prisma @@unique constraint at insertion time!
-  // Sort into daily buckets per user
+  // Rule 5 — Idempotent ingest: the @@unique([deviceId, deviceUserId, timestamp])
+  // constraint on AttendanceLog and skipDuplicates:true in the sync-scheduler
+  // prevent duplicate rows from entering the DB. Here we additionally deduplicate
+  // the in-memory batch by (deviceUserId, timestamp) so that any two logs with the
+  // same user+time arriving in the same worker run are collapsed to one.
+  const seen = new Set<string>();
+  const dedupedLogs = unprocessedLogs.filter(log => {
+    const key = `${log.deviceUserId}_${log.timestamp.getTime()}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+
+  // Group by deviceUserId only — no UTC-date split. AttendanceEngine uses the
+  // policy timezone and shift-epoch logic to assign each log to the correct session,
+  // which prevents night-shift sessions from being fragmented across midnight.
   const groupedLogs = new Map<string, typeof unprocessedLogs>();
 
-  for (const log of unprocessedLogs) {
-    // Basic local calendar date grouping assumption
-    const dateStr = log.timestamp.toISOString().split('T')[0];
-    const key = `${log.deviceUserId}_${dateStr}`;
-    
-    if (!groupedLogs.has(key)) {
-      groupedLogs.set(key, []);
+  for (const log of dedupedLogs) {
+    if (!groupedLogs.has(log.deviceUserId)) {
+      groupedLogs.set(log.deviceUserId, []);
     }
-    groupedLogs.get(key)!.push(log);
+    groupedLogs.get(log.deviceUserId)!.push(log);
   }
 
-  for (const [key, logs] of groupedLogs.entries()) {
-    const [deviceUserId, dateStr] = key.split('_');
-    const date = new Date(dateStr);
-
+  for (const [deviceUserId, logs] of groupedLogs.entries()) {
     try {
-      const matched = await AttendanceEngine.processDailyRecords(orgId, deviceUserId, date, logs);
+      const matched = await AttendanceEngine.processUserLogs(orgId, deviceUserId, logs);
 
       // Only mark logs processed when an employee match was found. Otherwise leave them
       // as `processed: false` so they get retried after HR pairs the deviceUserId.
       if (matched) {
         await prisma.attendanceLog.updateMany({
           where: { id: { in: logs.map(l => l.id) } },
-          data: { processed: true }
+          data: { processed: true },
         });
       }
     } catch (e) {
-      console.error(`Error processing logs for user ${deviceUserId} on ${dateStr}:`, e);
+      console.error(`Error processing logs for user ${deviceUserId}:`, e);
     }
   }
   console.log(`Finished processing ${unprocessedLogs.length} logs for device ${deviceId}.`);

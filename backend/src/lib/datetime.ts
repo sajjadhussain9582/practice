@@ -46,3 +46,14 @@ export function nextDateKey(dateKey: string, tz: string): string {
   d.setDate(d.getDate() + 1);
   return formatInTimeZone(d, tz, 'yyyy-MM-dd');
 }
+
+/**
+ * Returns the previous calendar date string (yyyy-MM-dd) before the given dateKey.
+ * Used for shift-epoch session grouping: a log before today's shift start belongs
+ * to yesterday's session (e.g., 2 AM clock-out for a 17:00 shift start).
+ */
+export function previousDateKey(dateKey: string, tz: string): string {
+  const d = toZonedTime(parseISO(dateKey), tz);
+  d.setDate(d.getDate() - 1);
+  return formatInTimeZone(d, tz, 'yyyy-MM-dd');
+}

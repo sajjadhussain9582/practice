@@ -1,15 +1,15 @@
 import { Router } from 'express';
+import { addMinutes } from 'date-fns';
 import { z } from 'zod';
 import prisma from '../lib/prisma';
 import { authenticate } from '../middleware/authenticate';
 import { requireRole, requireOrgAccess } from '../middleware/roleGuard';
 import { createAuditLog } from '../lib/audit';
 import { calculateShiftHours, FALLBACK_SHIFT_CONFIG, type ShiftBreakConfig } from '../lib/shiftCalculator';
+import { combineLocal, localDayStart, logicalDateKey } from '../lib/datetime';
 
 const router = Router();
 router.use(authenticate, requireOrgAccess);
-
-const todayDate = () => new Date(new Date().setHours(0, 0, 0, 0));
 
 function dayRange(dateInput: string) {
   const parsed = new Date(dateInput);
@@ -72,8 +72,36 @@ router.get('/today', requireRole('EMPLOYEE', 'HR_ADMIN'), async (req, res) => {
     return;
   }
 
+  // Return any active session first — covers night shifts that span midnight.
+  const openRecord = await prisma.attendanceRecord.findFirst({
+    where: {
+      orgId: req.user.orgId!,
+      employeeId,
+      clockIn: { not: null },
+      clockOut: null,
+    },
+    orderBy: { clockIn: 'desc' },
+  });
+
+  if (openRecord) {
+    res.json(openRecord);
+    return;
+  }
+
+  // No open session — look up today's completed record using the policy timezone
+  // so the date matches what AttendanceEngine and clock-in stored.
+  const emp = await prisma.employee.findFirst({
+    where: { id: employeeId, orgId: req.user.orgId! },
+    include: { shiftPolicy: true },
+  });
+  const rawPolicy =
+    emp?.shiftPolicy ??
+    (await prisma.shiftPolicy.findFirst({ where: { orgId: req.user.orgId!, isDefault: true } }));
+  const tz = rawPolicy?.timezone ?? FALLBACK_SHIFT_CONFIG.timezone;
+  const todayStart = localDayStart(logicalDateKey(new Date(), tz), tz);
+
   const record = await prisma.attendanceRecord.findFirst({
-    where: { orgId: req.user.orgId!, employeeId, date: todayDate() },
+    where: { orgId: req.user.orgId!, employeeId, date: todayStart },
   });
 
   res.json(record ?? null);
@@ -83,31 +111,61 @@ router.get('/today', requireRole('EMPLOYEE', 'HR_ADMIN'), async (req, res) => {
 router.post('/clock-in', requireRole('EMPLOYEE'), async (req, res) => {
   const employeeId = req.user.employeeId!;
   const now = new Date();
-  const today = todayDate();
 
-  const existing = await prisma.attendanceRecord.findFirst({
-    where: { orgId: req.user.orgId!, employeeId, date: today },
+  // Reject if an open session already exists (handles cross-midnight shifts too).
+  const openSession = await prisma.attendanceRecord.findFirst({
+    where: {
+      orgId: req.user.orgId!,
+      employeeId,
+      clockIn: { not: null },
+      clockOut: null,
+    },
+    orderBy: { clockIn: 'desc' },
   });
 
-  if (existing?.clockIn) {
-    res.status(409).json({ error: 'Already clocked in today' });
+  if (openSession) {
+    res.status(409).json({ error: 'You have an active session. Please clock out first.' });
     return;
   }
 
-  const hour = now.getHours();
-  const minute = now.getMinutes();
-  const isLate = hour > 9 || (hour === 9 && minute > 15);
+  // Load shift policy to get timezone and grace window.
+  const emp = await prisma.employee.findFirst({
+    where: { id: employeeId, orgId: req.user.orgId! },
+    include: { shiftPolicy: true },
+  });
+  const rawPolicy =
+    emp?.shiftPolicy ??
+    (await prisma.shiftPolicy.findFirst({ where: { orgId: req.user.orgId!, isDefault: true } }));
 
-  const record = existing
+  const tz = rawPolicy?.timezone ?? FALLBACK_SHIFT_CONFIG.timezone;
+  const startTime = rawPolicy?.startTime ?? FALLBACK_SHIFT_CONFIG.startTime;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const graceMinutes: number = (rawPolicy as any)?.graceMinutes ?? 10;
+
+  const dateKey = logicalDateKey(now, tz);
+  const recordDate = localDayStart(dateKey, tz);
+
+  const shiftStart = combineLocal(dateKey, startTime, tz);
+  const graceCutoff = addMinutes(shiftStart, graceMinutes);
+  const isLate = now > graceCutoff;
+
+  // If there's already a record for today with no clock-in (e.g. ABSENT placeholder
+  // created by the device worker), update it rather than creating a duplicate.
+  const todayNoClockIn = await prisma.attendanceRecord.findFirst({
+    where: { orgId: req.user.orgId!, employeeId, date: recordDate, clockIn: null },
+  });
+
+  const record = todayNoClockIn
     ? await prisma.attendanceRecord.update({
-        where: { id: existing.id },
+        where: { id: todayNoClockIn.id },
         data: { clockIn: now, status: isLate ? 'LATE' : 'PRESENT' },
       })
     : await prisma.attendanceRecord.create({
         data: {
           orgId: req.user.orgId!,
           employeeId,
-          date: today,
+          shiftPolicyId: rawPolicy?.id ?? null,
+          date: recordDate,
           clockIn: now,
           status: isLate ? 'LATE' : 'PRESENT',
         },
@@ -131,19 +189,20 @@ router.post('/clock-in', requireRole('EMPLOYEE'), async (req, res) => {
 router.post('/clock-out', requireRole('EMPLOYEE'), async (req, res) => {
   const employeeId = req.user.employeeId!;
   const now = new Date();
-  const today = todayDate();
 
+  // Find the latest open session — works for same-day and cross-midnight shifts.
   const existing = await prisma.attendanceRecord.findFirst({
-    where: { orgId: req.user.orgId!, employeeId, date: today },
+    where: {
+      orgId: req.user.orgId!,
+      employeeId,
+      clockIn: { not: null },
+      clockOut: null,
+    },
+    orderBy: { clockIn: 'desc' },
   });
 
-  if (!existing?.clockIn) {
-    res.status(400).json({ error: 'No clock-in found for today' });
-    return;
-  }
-
-  if (existing.clockOut) {
-    res.status(409).json({ error: 'Already clocked out today' });
+  if (!existing) {
+    res.status(400).json({ error: 'No active clock-in session found. Please clock in first.' });
     return;
   }
 
