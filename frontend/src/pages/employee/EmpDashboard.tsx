@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Clock, CalendarDays, DollarSign, TrendingUp, CheckCircle2, AlertCircle } from 'lucide-react';
 import { PageWrapper, StatCard } from '../../components/ui';
 import { useAuth } from '../../context/useAuth';
@@ -37,6 +37,8 @@ export default function EmpDashboard() {
   const [emp, setEmp] = useState<EmpProfile | null>(null);
   const [stats, setStats] = useState<MyStats | null>(null);
   const [recentLeaves, setRecentLeaves] = useState<{ text: string; time: string }[]>([]);
+  const [activitySearch, setActivitySearch] = useState('');
+  const [activityFilter, setActivityFilter] = useState<'All' | 'Payroll' | 'Leave'>('All');
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -107,17 +109,24 @@ export default function EmpDashboard() {
   const annualLeft = lb ? lb.annualLeaveTotal - lb.annualLeaveUsed : null;
   const latest = stats?.latestPayroll;
 
-  const recentActivity: { icon: typeof CheckCircle2; color: string; text: string; time: string }[] = [];
+  const recentActivity: {
+    icon: typeof CheckCircle2;
+    color: string;
+    text: string;
+    time: string;
+    source: 'Payroll' | 'Leave' | 'System';
+  }[] = [];
   if (latest) {
     recentActivity.push({
       icon: DollarSign,
       color: 'text-teal-500',
       text: `Latest payslip: ${latest.month} (net $${latest.netPay.toLocaleString()})`,
       time: 'Payroll',
+      source: 'Payroll',
     });
   }
   recentLeaves.forEach(r => {
-    recentActivity.push({ icon: CheckCircle2, color: 'text-emerald-500', text: r.text, time: r.time });
+    recentActivity.push({ icon: CheckCircle2, color: 'text-emerald-500', text: r.text, time: r.time, source: 'Leave' });
   });
   if (recentActivity.length === 0) {
     recentActivity.push({
@@ -125,8 +134,21 @@ export default function EmpDashboard() {
       color: 'text-amber-500',
       text: 'No recent leave activity yet',
       time: '—',
+      source: 'System',
     });
   }
+
+  const filteredRecentActivity = useMemo(() => {
+    const query = activitySearch.trim().toLowerCase();
+    return recentActivity.filter((item) => {
+      const matchSearch =
+        query.length === 0 ||
+        item.text.toLowerCase().includes(query) ||
+        item.time.toLowerCase().includes(query);
+      const matchFilter = activityFilter === 'All' || item.source === activityFilter;
+      return matchSearch && matchFilter;
+    });
+  }, [recentActivity, activitySearch, activityFilter]);
 
   if (!isAuthenticated || user?.role !== 'EMPLOYEE') {
     return (
@@ -238,9 +260,41 @@ export default function EmpDashboard() {
         </div>
 
         <div className="lg:col-span-2 bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
-          <h2 className="text-slate-900 font-semibold text-base mb-4">Recent Activity</h2>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-slate-900 font-semibold text-base">Recent Activity</h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <input
+                  type="text"
+                  placeholder="Search activity..."
+                  value={activitySearch}
+                  onChange={(event) => setActivitySearch(event.target.value)}
+                  className="bg-white border border-slate-200 text-slate-700 placeholder-slate-400 text-sm rounded-lg px-3 py-2 w-56 pr-8 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400 shadow-sm"
+                />
+                {activitySearch && (
+                  <button
+                    type="button"
+                    onClick={() => setActivitySearch('')}
+                    aria-label="Clear activity search"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-base leading-none"
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+              <select
+                value={activityFilter}
+                onChange={(event) => setActivityFilter(event.target.value as 'All' | 'Payroll' | 'Leave')}
+                className="bg-white border border-slate-200 text-slate-700 text-sm rounded-lg px-3 py-2 focus:outline-none shadow-sm"
+              >
+                {['All', 'Payroll', 'Leave'].map((value) => (
+                  <option key={value}>{value}</option>
+                ))}
+              </select>
+            </div>
+          </div>
           <div className="space-y-4">
-            {recentActivity.map((item, i) => (
+            {filteredRecentActivity.map((item, i) => (
               <div key={i} className="flex items-start gap-3">
                 <div className="w-8 h-8 rounded-lg bg-slate-50 flex items-center justify-center flex-shrink-0">
                   <item.icon size={16} className={item.color} />
@@ -251,6 +305,9 @@ export default function EmpDashboard() {
                 </div>
               </div>
             ))}
+            {filteredRecentActivity.length === 0 && (
+              <p className="text-sm text-slate-400">No activity matches your current search/filter.</p>
+            )}
           </div>
         </div>
       </div>

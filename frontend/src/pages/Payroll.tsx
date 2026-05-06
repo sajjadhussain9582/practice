@@ -52,6 +52,8 @@ export default function Payroll() {
   const monthOptions = useMemo(() => getMonthOptions(), []);
   const [month, setMonth] = useState(monthOptions[0]);
   const [records, setRecords] = useState<PayrollRow[]>([]);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'All Statuses' | PayrollRow['status']>('All Statuses');
   const [loading, setLoading] = useState(true);
   const [runningPayroll, setRunningPayroll] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -101,10 +103,31 @@ export default function Payroll() {
     };
   }, [month]);
 
-  const totalPayroll = useMemo(() => records.reduce((sum, record) => sum + record.netPay, 0), [records]);
-  const totalTax = useMemo(() => records.reduce((sum, record) => sum + record.tax, 0), [records]);
-  const totalOvertime = useMemo(() => records.reduce((sum, record) => sum + record.overtime, 0), [records]);
-  const processed = useMemo(() => records.filter((record) => record.status === 'Processed').length, [records]);
+  const filteredRecords = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return records.filter((record) => {
+      const matchSearch =
+        query.length === 0 ||
+        record.employeeName.toLowerCase().includes(query) ||
+        record.department.toLowerCase().includes(query);
+      const matchStatus = statusFilter === 'All Statuses' || record.status === statusFilter;
+      return matchSearch && matchStatus;
+    });
+  }, [records, search, statusFilter]);
+
+  const totalPayroll = useMemo(
+    () => filteredRecords.reduce((sum, record) => sum + record.netPay, 0),
+    [filteredRecords]
+  );
+  const totalTax = useMemo(() => filteredRecords.reduce((sum, record) => sum + record.tax, 0), [filteredRecords]);
+  const totalOvertime = useMemo(
+    () => filteredRecords.reduce((sum, record) => sum + record.overtime, 0),
+    [filteredRecords]
+  );
+  const processed = useMemo(
+    () => filteredRecords.filter((record) => record.status === 'Processed').length,
+    [filteredRecords]
+  );
 
   async function handleRunPayroll() {
     setRunningPayroll(true);
@@ -139,13 +162,28 @@ export default function Payroll() {
 
   return (
     <PageWrapper>
-      <PageHeader title="Payroll & Compensation" subtitle="Review and process payroll for this organization">
+      <PageHeader
+        title="Payroll & Compensation"
+        subtitle={`${filteredRecords.length} records for ${month}`}
+        searchPlaceholder="Search by employee or department..."
+        searchValue={search}
+        onSearch={setSearch}
+      >
         <select
           value={month}
           onChange={(event) => setMonth(event.target.value)}
           className="bg-white border border-slate-200 text-slate-700 text-sm rounded-lg px-3 py-2 focus:outline-none shadow-sm"
         >
           {monthOptions.map((value) => (
+            <option key={value}>{value}</option>
+          ))}
+        </select>
+        <select
+          value={statusFilter}
+          onChange={(event) => setStatusFilter(event.target.value as 'All Statuses' | PayrollRow['status'])}
+          className="bg-white border border-slate-200 text-slate-700 text-sm rounded-lg px-3 py-2 focus:outline-none shadow-sm"
+        >
+          {['All Statuses', 'Processed', 'Pending', 'Failed'].map((value) => (
             <option key={value}>{value}</option>
           ))}
         </select>
@@ -196,8 +234,8 @@ export default function Payroll() {
         />
         <StatCard
           title="Processed"
-          value={`${processed}/${records.length}`}
-          subtitle={records.length > 0 ? 'Payroll records ready' : 'No payroll yet'}
+          value={`${processed}/${filteredRecords.length}`}
+          subtitle={filteredRecords.length > 0 ? 'Payroll records ready' : 'No payroll yet'}
           subtitleColor="text-teal-600"
           iconBg="bg-teal-50"
           icon={<DollarSign size={18} className="text-teal-600" />}
@@ -232,8 +270,14 @@ export default function Payroll() {
                     No payroll records found for {month}. Use "Process Payroll" to generate them.
                   </td>
                 </tr>
+              ) : filteredRecords.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="px-5 py-8 text-sm text-slate-500 text-center">
+                    No payroll records match your current search/filter.
+                  </td>
+                </tr>
               ) : (
-                records.map((record) => (
+                filteredRecords.map((record) => (
                   <tr key={record.id} className="border-b border-slate-100 hover:bg-slate-50">
                     <td className="px-5 py-3.5">
                       <Avatar initials={record.avatar} name={record.employeeName} />

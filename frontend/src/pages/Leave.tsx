@@ -42,6 +42,8 @@ function isTodayWithinRange(startDate: string, endDate: string) {
 export default function Leave() {
   const [requests, setRequests] = useState<LeaveRow[]>([]);
   const [balances, setBalances] = useState<LeaveBalanceRecord[]>([]);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'All Statuses' | LeaveRow['status']>('All Statuses');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actionId, setActionId] = useState<string | null>(null);
@@ -89,6 +91,18 @@ export default function Leave() {
     () => requests.filter((request) => request.status === 'Pending').length,
     [requests]
   );
+  const filteredRequests = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return requests.filter((request) => {
+      const matchSearch =
+        query.length === 0 ||
+        request.employeeName.toLowerCase().includes(query) ||
+        request.type.toLowerCase().includes(query) ||
+        request.reason.toLowerCase().includes(query);
+      const matchStatus = statusFilter === 'All Statuses' || request.status === statusFilter;
+      return matchSearch && matchStatus;
+    });
+  }, [requests, search, statusFilter]);
   const approvedThisMonth = useMemo(() => {
     const now = new Date();
     return requests.filter((request) => {
@@ -143,7 +157,23 @@ export default function Leave() {
 
   return (
     <PageWrapper>
-      <PageHeader title="Leave Management" subtitle="Review and action employee leave requests for this organization" />
+      <PageHeader
+        title="Leave Management"
+        subtitle={`${filteredRequests.length} requests in view`}
+        searchPlaceholder="Search employee, leave type, or reason..."
+        searchValue={search}
+        onSearch={setSearch}
+      >
+        <select
+          value={statusFilter}
+          onChange={(event) => setStatusFilter(event.target.value as 'All Statuses' | LeaveRow['status'])}
+          className="bg-white border border-slate-200 text-slate-700 text-sm rounded-lg px-3 py-2 focus:outline-none shadow-sm"
+        >
+          {['All Statuses', 'Pending', 'Approved', 'Rejected'].map((value) => (
+            <option key={value}>{value}</option>
+          ))}
+        </select>
+      </PageHeader>
 
       {error && (
         <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 mb-5 text-sm text-red-700">
@@ -238,8 +268,14 @@ export default function Leave() {
                     No leave requests yet for this organization.
                   </td>
                 </tr>
+              ) : filteredRequests.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-5 py-8 text-sm text-slate-500 text-center">
+                    No leave requests match your current search/filter.
+                  </td>
+                </tr>
               ) : (
-                requests.map((request) => (
+                filteredRequests.map((request) => (
                   <tr key={request.id} className="border-b border-slate-100 hover:bg-slate-50">
                     <td className="px-5 py-3.5">
                       <Avatar initials={request.avatar} name={request.employeeName} />

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Clock,
   CheckCircle2,
@@ -129,6 +129,8 @@ export default function EmpAttendance() {
   const { user, isAuthenticated } = useAuth();
   const [history, setHistory] = useState<AttendanceRow[]>([]);
   const [todayRecord, setTodayRecord] = useState<AttendanceRow | null>(null);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'All Statuses' | AttendanceRow['status']>('All Statuses');
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -287,6 +289,18 @@ export default function EmpAttendance() {
 
   const clockInTime = formatTime12h(clockInIso);
   const clockOutTime = formatTime12h(clockOutIso);
+
+  const filteredHistory = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return history.filter((row) => {
+      const matchSearch =
+        query.length === 0 ||
+        attendanceDisplayDate(row).toLowerCase().includes(query) ||
+        attendanceStatusLabel(row.status).toLowerCase().includes(query);
+      const matchStatus = statusFilter === 'All Statuses' || row.status === statusFilter;
+      return matchSearch && matchStatus;
+    });
+  }, [history, search, statusFilter]);
 
   const present = history.filter(r => r.status === 'PRESENT').length;
   const late = history.filter(r => r.status === 'LATE').length;
@@ -503,8 +517,38 @@ export default function EmpAttendance() {
       </Modal>
 
       <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-100">
+        <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-slate-900 font-semibold text-base">Attendance History</h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative">
+              <input
+                type="text"
+                placeholder="Search date or status..."
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                className="bg-white border border-slate-200 text-slate-700 placeholder-slate-400 text-sm rounded-lg px-4 py-2 w-56 pr-8 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400 shadow-sm"
+              />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch('')}
+                  aria-label="Clear search"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-base leading-none"
+                >
+                  ×
+                </button>
+              )}
+            </div>
+            <select
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value as 'All Statuses' | AttendanceRow['status'])}
+              className="bg-white border border-slate-200 text-slate-700 text-sm rounded-lg px-3 py-2 focus:outline-none shadow-sm"
+            >
+              {['All Statuses', 'PRESENT', 'LATE', 'HALF_DAY', 'ABSENT'].map((value) => (
+                <option key={value}>{value}</option>
+              ))}
+            </select>
+          </div>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -530,8 +574,14 @@ export default function EmpAttendance() {
                     No attendance records yet
                   </td>
                 </tr>
+              ) : filteredHistory.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="px-5 py-8 text-center text-slate-400">
+                    No attendance records match your current search/filter
+                  </td>
+                </tr>
               ) : (
-                history.map(r => (
+                filteredHistory.map(r => (
                   <tr key={r.id} className="hover:bg-slate-50 transition-colors">
                     <td className="px-5 py-3 text-slate-700 font-medium">
                       {attendanceDisplayDate(r)}

@@ -75,6 +75,8 @@ export default function EmployeeHistory() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [tab, setTab] = useState<Tab>('attendance');
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('All Statuses');
 
   useEffect(() => {
     if (!id) return;
@@ -86,6 +88,10 @@ export default function EmployeeHistory() {
       .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Failed to load'))
       .finally(() => setLoading(false));
   }, [id]);
+
+  useEffect(() => {
+    setStatusFilter('All Statuses');
+  }, [tab]);
 
   if (loading) {
     return (
@@ -107,9 +113,60 @@ export default function EmployeeHistory() {
     );
   }
 
-  if (!data) return null;
+  const employee = data?.employee ?? null;
+  const attendance = data?.attendance ?? [];
+  const leave = data?.leave ?? [];
+  const payroll = data?.payroll ?? [];
+  const leaveBalance = data?.leaveBalance ?? null;
+  const query = search.trim().toLowerCase();
 
-  const { employee, attendance, leave, payroll, leaveBalance } = data;
+  const filteredAttendance = attendance.filter((record) => {
+    const matchSearch =
+      query.length === 0 ||
+      fmtDate(record.date).toLowerCase().includes(query) ||
+      record.status.toLowerCase().includes(query) ||
+      String(record.notes ?? '').toLowerCase().includes(query);
+    const matchStatus = statusFilter === 'All Statuses' || record.status === statusFilter;
+    return matchSearch && matchStatus;
+  });
+
+  const filteredLeave = leave.filter((record) => {
+    const leaveType = fmtLeaveType(record.type);
+    const matchSearch =
+      query.length === 0 ||
+      leaveType.toLowerCase().includes(query) ||
+      String(record.reason ?? '').toLowerCase().includes(query) ||
+      fmtDate(record.startDate).toLowerCase().includes(query) ||
+      fmtDate(record.endDate).toLowerCase().includes(query);
+    const matchStatus = statusFilter === 'All Statuses' || record.status === statusFilter;
+    return matchSearch && matchStatus;
+  });
+
+  const filteredPayroll = payroll.filter((record) => {
+    const matchSearch =
+      query.length === 0 ||
+      record.month.toLowerCase().includes(query) ||
+      String(record.baseSalary).toLowerCase().includes(query) ||
+      String(record.netPay).toLowerCase().includes(query);
+    const matchStatus = statusFilter === 'All Statuses' || record.status === statusFilter;
+    return matchSearch && matchStatus;
+  });
+
+  const currentStatusOptions =
+    tab === 'attendance'
+      ? ['All Statuses', 'PRESENT', 'LATE', 'ABSENT', 'HALF_DAY']
+      : tab === 'leave'
+        ? ['All Statuses', 'PENDING', 'APPROVED', 'REJECTED']
+        : ['All Statuses', 'PENDING', 'PROCESSED', 'FAILED'];
+
+  const activeCount =
+    tab === 'attendance'
+      ? filteredAttendance.length
+      : tab === 'leave'
+        ? filteredLeave.length
+        : filteredPayroll.length;
+
+  if (!data || !employee) return null;
 
   return (
     <PageWrapper>
@@ -181,11 +238,51 @@ export default function EmployeeHistory() {
         </TabButton>
       </div>
 
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <div className="relative">
+          <input
+            type="text"
+            placeholder={
+              tab === 'attendance'
+                ? 'Search date, status, or notes...'
+                : tab === 'leave'
+                  ? 'Search leave type, reason, or dates...'
+                  : 'Search month or payroll values...'
+            }
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            className="bg-white border border-slate-200 text-slate-700 placeholder-slate-400 text-sm rounded-lg px-4 py-2 w-64 pr-8 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400 shadow-sm"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              aria-label="Clear search"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-base leading-none"
+            >
+              ×
+            </button>
+          )}
+        </div>
+        <select
+          value={statusFilter}
+          onChange={(event) => setStatusFilter(event.target.value)}
+          className="bg-white border border-slate-200 text-slate-700 text-sm rounded-lg px-3 py-2 focus:outline-none shadow-sm"
+        >
+          {currentStatusOptions.map((value) => (
+            <option key={value}>{value}</option>
+          ))}
+        </select>
+        <span className="text-xs text-slate-500">{activeCount} records in view</span>
+      </div>
+
       {/* Attendance tab */}
       {tab === 'attendance' && (
         <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
           {attendance.length === 0 ? (
             <div className="text-center py-12 text-slate-400 text-sm">No attendance records found.</div>
+          ) : filteredAttendance.length === 0 ? (
+            <div className="text-center py-12 text-slate-400 text-sm">No attendance records match your current search/filter.</div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-225">
@@ -199,7 +296,7 @@ export default function EmployeeHistory() {
                   </tr>
                 </thead>
                 <tbody>
-                  {attendance.map(r => (
+                  {filteredAttendance.map(r => (
                     <tr key={r.id} className="border-b border-slate-100 hover:bg-slate-50">
                       <td className="px-4 py-3 text-sm text-slate-700">{fmtDate(r.date)}</td>
                       <td className="px-4 py-3 text-sm text-slate-600">{fmt(r.clockIn)}</td>
@@ -233,6 +330,8 @@ export default function EmployeeHistory() {
         <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
           {leave.length === 0 ? (
             <div className="text-center py-12 text-slate-400 text-sm">No leave requests found.</div>
+          ) : filteredLeave.length === 0 ? (
+            <div className="text-center py-12 text-slate-400 text-sm">No leave records match your current search/filter.</div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[700px]">
@@ -246,7 +345,7 @@ export default function EmployeeHistory() {
                   </tr>
                 </thead>
                 <tbody>
-                  {leave.map(l => (
+                  {filteredLeave.map(l => (
                     <tr key={l.id} className="border-b border-slate-100 hover:bg-slate-50">
                       <td className="px-4 py-3 text-sm text-slate-700">{fmtLeaveType(l.type)}</td>
                       <td className="px-4 py-3 text-sm text-slate-600">{fmtDate(l.startDate)}</td>
@@ -271,6 +370,8 @@ export default function EmployeeHistory() {
         <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
           {payroll.length === 0 ? (
             <div className="text-center py-12 text-slate-400 text-sm">No payroll records found.</div>
+          ) : filteredPayroll.length === 0 ? (
+            <div className="text-center py-12 text-slate-400 text-sm">No payroll records match your current search/filter.</div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[480px]">
@@ -284,7 +385,7 @@ export default function EmployeeHistory() {
                   </tr>
                 </thead>
                 <tbody>
-                  {payroll.map(p => (
+                  {filteredPayroll.map(p => (
                     <tr key={p.id} className="border-b border-slate-100 hover:bg-slate-50">
                       <td className="px-4 py-3 text-sm text-slate-700">{p.month}</td>
                       <td className="px-4 py-3 text-sm text-slate-600">${Number(p.baseSalary).toLocaleString()}</td>

@@ -59,6 +59,8 @@ type EditForm = {
 
 export default function Attendance() {
   const [records, setRecords] = useState<AttendanceRow[]>([]);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'All Statuses' | AttendanceRow['status']>('All Statuses');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<AttendanceRow | null>(null);
@@ -199,6 +201,17 @@ export default function Attendance() {
     () => records.filter((record) => ['Present', 'Late', 'Half Day'].includes(record.status)).length,
     [records]
   );
+  const filteredRecords = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return records.filter((record) => {
+      const matchSearch =
+        query.length === 0 ||
+        record.employeeName.toLowerCase().includes(query) ||
+        record.date.toLowerCase().includes(query);
+      const matchStatus = statusFilter === 'All Statuses' || record.status === statusFilter;
+      return matchSearch && matchStatus;
+    });
+  }, [records, search, statusFilter]);
   const absent = useMemo(() => records.filter((record) => record.status === 'Absent').length, [records]);
   const avgHours = useMemo(() => {
     const trackedRecords = records.filter((record) => typeof record.hours === 'number');
@@ -211,7 +224,23 @@ export default function Attendance() {
 
   return (
     <PageWrapper>
-      <PageHeader title="Attendance & Time Tracking" subtitle="Monitor employee attendance for your organization" />
+      <PageHeader
+        title="Attendance & Time Tracking"
+        subtitle={`${filteredRecords.length} records in view`}
+        searchPlaceholder="Search employee or date..."
+        searchValue={search}
+        onSearch={setSearch}
+      >
+        <select
+          value={statusFilter}
+          onChange={(event) => setStatusFilter(event.target.value as 'All Statuses' | AttendanceRow['status'])}
+          className="bg-white border border-slate-200 text-slate-700 text-sm rounded-lg px-3 py-2 focus:outline-none shadow-sm"
+        >
+          {['All Statuses', 'Present', 'Late', 'Half Day', 'Absent'].map((value) => (
+            <option key={value}>{value}</option>
+          ))}
+        </select>
+      </PageHeader>
 
       {error && (
         <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 mb-5 text-sm text-red-700">
@@ -281,8 +310,14 @@ export default function Attendance() {
                     No active employees found for this organization.
                   </td>
                 </tr>
+              ) : filteredRecords.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-5 py-8 text-sm text-slate-500 text-center">
+                    No attendance records match your current search/filter.
+                  </td>
+                </tr>
               ) : (
-                records.map((record) => (
+                filteredRecords.map((record) => (
                   <tr
                     key={record.id}
                     className="border-b border-slate-100 hover:bg-slate-50"
