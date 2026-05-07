@@ -139,6 +139,8 @@ model Employee {
   status        EmployeeStatus @default(ACTIVE)
   joinDate      DateTime       @default(now())
   avatar        String?
+  avatarUrl     String?
+  avatarPath    String?
   salary        Float
   managerId     String?
   deviceUserId  String?
@@ -302,6 +304,7 @@ model Document {
   size       String?
   uploadedBy String
   fileUrl    String?
+  filePath   String?
   type       String       @default("PDF")
 
   createdAt DateTime @default(now())

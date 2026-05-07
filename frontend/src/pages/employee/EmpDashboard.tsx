@@ -1,9 +1,20 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Clock, CalendarDays, DollarSign, TrendingUp, CheckCircle2, AlertCircle } from 'lucide-react';
-import { PageWrapper, StatCard } from '../../components/ui';
-import { useAuth } from '../../context/useAuth';
-import { attendance, dashboard, employees, leave } from '../../lib/api';
-import { formatTime12h, leaveStatusLabel, leaveTypeLabel } from '../../lib/employeeAdapters';
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Clock,
+  CalendarDays,
+  DollarSign,
+  TrendingUp,
+  CheckCircle2,
+  AlertCircle,
+} from "lucide-react";
+import { PageWrapper, StatCard } from "../../components/ui";
+import { useAuth } from "../../context/useAuth";
+import { attendance, dashboard, employees, leave } from "../../lib/api";
+import {
+  formatTime12h,
+  leaveStatusLabel,
+  leaveTypeLabel,
+} from "../../lib/employeeAdapters";
 
 type EmpProfile = {
   id: string;
@@ -36,9 +47,13 @@ export default function EmpDashboard() {
   const { user, isAuthenticated } = useAuth();
   const [emp, setEmp] = useState<EmpProfile | null>(null);
   const [stats, setStats] = useState<MyStats | null>(null);
-  const [recentLeaves, setRecentLeaves] = useState<{ text: string; time: string }[]>([]);
-  const [activitySearch, setActivitySearch] = useState('');
-  const [activityFilter, setActivityFilter] = useState<'All' | 'Payroll' | 'Leave'>('All');
+  const [recentLeaves, setRecentLeaves] = useState<
+    { text: string; time: string }[]
+  >([]);
+  const [activitySearch, setActivitySearch] = useState("");
+  const [activityFilter, setActivityFilter] = useState<
+    "All" | "Payroll" | "Leave"
+  >("All");
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -46,14 +61,16 @@ export default function EmpDashboard() {
   const employeeId = user?.employeeId ?? null;
 
   const refresh = useCallback(async () => {
-    if (!isAuthenticated || user?.role !== 'EMPLOYEE' || !employeeId) {
+    if (!isAuthenticated || user?.role !== "EMPLOYEE" || !employeeId) {
       setLoading(false);
       return;
     }
     setError(null);
     try {
       const [profile, myStats, leaves] = await Promise.all([
-        employees.get(employeeId) as Promise<EmpProfile & { joinDate?: string }>,
+        employees.get(employeeId) as Promise<
+          EmpProfile & { joinDate?: string }
+        >,
         dashboard.myStats() as Promise<MyStats>,
         leave.my(),
       ]);
@@ -69,15 +86,22 @@ export default function EmpDashboard() {
       });
       setStats(myStats);
 
-      const rows = (leaves as { id: string; type: string; status: string; createdAt: string }[])
+      const rows = (
+        leaves as {
+          id: string;
+          type: string;
+          status: string;
+          createdAt: string;
+        }[]
+      )
         .slice(0, 4)
-        .map(l => ({
+        .map((l) => ({
           text: `${leaveTypeLabel(l.type)} — ${leaveStatusLabel(l.status)}`,
           time: new Date(l.createdAt).toLocaleDateString(),
         }));
       setRecentLeaves(rows);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to load dashboard');
+      setError(e instanceof Error ? e.message : "Failed to load dashboard");
     } finally {
       setLoading(false);
     }
@@ -87,11 +111,13 @@ export default function EmpDashboard() {
     void refresh();
   }, [refresh]);
 
-  const clockedIn = Boolean(stats?.todayRecord?.clockIn && !stats?.todayRecord?.clockOut);
+  const clockedIn = Boolean(
+    stats?.todayRecord?.clockIn && !stats?.todayRecord?.clockOut,
+  );
   const clockTime = formatTime12h(stats?.todayRecord?.clockIn ?? null);
 
   async function handleClock() {
-    if (!isAuthenticated || user?.role !== 'EMPLOYEE') return;
+    if (!isAuthenticated || user?.role !== "EMPLOYEE") return;
     setActionLoading(true);
     setError(null);
     try {
@@ -99,7 +125,7 @@ export default function EmpDashboard() {
       else await attendance.clockOut();
       await refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Clock action failed');
+      setError(e instanceof Error ? e.message : "Clock action failed");
     } finally {
       setActionLoading(false);
     }
@@ -114,27 +140,33 @@ export default function EmpDashboard() {
     color: string;
     text: string;
     time: string;
-    source: 'Payroll' | 'Leave' | 'System';
+    source: "Payroll" | "Leave" | "System";
   }[] = [];
   if (latest) {
     recentActivity.push({
       icon: DollarSign,
-      color: 'text-teal-500',
+      color: "text-teal-500",
       text: `Latest payslip: ${latest.month} (net $${latest.netPay.toLocaleString()})`,
-      time: 'Payroll',
-      source: 'Payroll',
+      time: "Payroll",
+      source: "Payroll",
     });
   }
-  recentLeaves.forEach(r => {
-    recentActivity.push({ icon: CheckCircle2, color: 'text-emerald-500', text: r.text, time: r.time, source: 'Leave' });
+  recentLeaves.forEach((r) => {
+    recentActivity.push({
+      icon: CheckCircle2,
+      color: "text-emerald-500",
+      text: r.text,
+      time: r.time,
+      source: "Leave",
+    });
   });
   if (recentActivity.length === 0) {
     recentActivity.push({
       icon: AlertCircle,
-      color: 'text-amber-500',
-      text: 'No recent leave activity yet',
-      time: '—',
-      source: 'System',
+      color: "text-amber-500",
+      text: "No recent leave activity yet",
+      time: "—",
+      source: "System",
     });
   }
 
@@ -145,17 +177,20 @@ export default function EmpDashboard() {
         query.length === 0 ||
         item.text.toLowerCase().includes(query) ||
         item.time.toLowerCase().includes(query);
-      const matchFilter = activityFilter === 'All' || item.source === activityFilter;
+      const matchFilter =
+        activityFilter === "All" || item.source === activityFilter;
       return matchSearch && matchFilter;
     });
   }, [recentActivity, activitySearch, activityFilter]);
 
-  if (!isAuthenticated || user?.role !== 'EMPLOYEE') {
+  if (!isAuthenticated || user?.role !== "EMPLOYEE") {
     return (
       <PageWrapper>
         <div className="mb-6">
           <h1 className="text-slate-900 text-2xl font-bold">Dashboard</h1>
-          <p className="text-slate-500 text-sm mt-0.5">Sign in as an employee to view this page.</p>
+          <p className="text-slate-500 text-sm mt-0.5">
+            Sign in as an employee to view this page.
+          </p>
         </div>
       </PageWrapper>
     );
@@ -169,8 +204,8 @@ export default function EmpDashboard() {
     );
   }
 
-  const displayName = emp?.name ?? user?.name ?? 'Employee';
-  const firstName = displayName.split(' ')[0] ?? displayName;
+  const displayName = emp?.name ?? user?.name ?? "Employee";
+  const firstName = displayName.split(" ")[0] ?? displayName;
 
   return (
     <PageWrapper>
@@ -181,36 +216,41 @@ export default function EmpDashboard() {
       )}
 
       <div className="mb-6">
-        <h1 className="text-slate-900 text-2xl font-bold">Good morning, {firstName}!</h1>
+        <h1 className="text-slate-900 text-2xl font-bold">
+          Good morning, {firstName}!
+        </h1>
         <p className="text-slate-500 text-sm mt-0.5">
-          {emp?.role ?? '—'} &middot; {emp?.department ?? '—'} &middot; {emp?.location ?? '—'}
+          {emp?.role ?? "—"} &middot; {emp?.department ?? "—"} &middot;{" "}
+          {emp?.location ?? "—"}
         </p>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <StatCard
           title="Today's Status"
-          value={clockedIn ? 'Clocked In' : 'Not Clocked In'}
+          value={clockedIn ? "Clocked In" : "Not Clocked In"}
           subtitle={clockTime ? `Since ${clockTime}` : "Haven't clocked in yet"}
-          subtitleColor={clockedIn ? 'text-emerald-500' : 'text-amber-500'}
+          subtitleColor={clockedIn ? "text-emerald-500" : "text-amber-500"}
           icon={<Clock size={20} className="text-teal-600" />}
           iconBg="bg-teal-50"
         />
         <StatCard
           title="Annual Leave Left"
-          value={annualLeft != null ? `${annualLeft} days` : '—'}
+          value={annualLeft != null ? `${annualLeft} days` : "—"}
           subtitle={
             lb
               ? `${lb.annualLeaveUsed} used of ${lb.annualLeaveTotal}`
-              : 'Balance loading…'
+              : "Balance loading…"
           }
           icon={<CalendarDays size={20} className="text-purple-600" />}
           iconBg="bg-purple-50"
         />
         <StatCard
-          title={latest ? `Net Pay (${latest.month})` : 'Net Pay'}
-          value={latest ? `$${latest.netPay.toLocaleString()}` : '—'}
-          subtitle={latest ? String(latest.status).toLowerCase() : 'No payroll yet'}
+          title={latest ? `Net Pay (${latest.month})` : "Net Pay"}
+          value={latest ? `$${latest.netPay.toLocaleString()}` : "—"}
+          subtitle={
+            latest ? String(latest.status).toLowerCase() : "No payroll yet"
+          }
           subtitleColor="text-emerald-500"
           icon={<DollarSign size={20} className="text-emerald-600" />}
           iconBg="bg-emerald-50"
@@ -218,8 +258,16 @@ export default function EmpDashboard() {
         <StatCard
           title="Pending Leaves"
           value={stats?.pendingLeaves ?? 0}
-          subtitle={(stats?.pendingLeaves ?? 0) > 0 ? 'Awaiting approval' : 'None pending'}
-          subtitleColor={(stats?.pendingLeaves ?? 0) > 0 ? 'text-amber-500' : 'text-slate-400'}
+          subtitle={
+            (stats?.pendingLeaves ?? 0) > 0
+              ? "Awaiting approval"
+              : "None pending"
+          }
+          subtitleColor={
+            (stats?.pendingLeaves ?? 0) > 0
+              ? "text-amber-500"
+              : "text-slate-400"
+          }
           icon={<TrendingUp size={20} className="text-blue-600" />}
           iconBg="bg-blue-50"
         />
@@ -228,20 +276,28 @@ export default function EmpDashboard() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="lg:col-span-1 bg-white border border-slate-200 rounded-xl p-5 shadow-sm flex flex-col items-center justify-center gap-4">
           <div className="w-20 h-20 rounded-full bg-teal-500/10 border-2 border-teal-400/30 flex items-center justify-center">
-            <span className="text-teal-500 text-2xl font-bold">{emp?.avatar ?? '—'}</span>
+            <span className="text-teal-500 text-2xl font-bold">
+              {emp?.avatar ?? "—"}
+            </span>
           </div>
           <div className="text-center">
-            <p className="text-slate-900 font-semibold text-lg">{displayName}</p>
+            <p className="text-slate-900 font-semibold text-lg">
+              {displayName}
+            </p>
             <p className="text-slate-500 text-sm">{emp?.role}</p>
             <p className="text-slate-400 text-xs mt-1">{emp?.email}</p>
           </div>
           <div className="w-full border-t border-slate-100 pt-4 grid grid-cols-2 gap-3 text-center">
             <div>
-              <p className="text-slate-900 font-semibold text-base">{emp?.department ?? '—'}</p>
+              <p className="text-slate-900 font-semibold text-base">
+                {emp?.department ?? "—"}
+              </p>
               <p className="text-slate-400 text-xs">Department</p>
             </div>
             <div>
-              <p className="text-slate-900 font-semibold text-base">{emp?.location ?? '—'}</p>
+              <p className="text-slate-900 font-semibold text-base">
+                {emp?.location ?? "—"}
+              </p>
               <p className="text-slate-400 text-xs">Location</p>
             </div>
           </div>
@@ -251,17 +307,23 @@ export default function EmpDashboard() {
             disabled={actionLoading}
             className={`w-full py-2.5 rounded-lg text-sm font-semibold transition-colors disabled:opacity-50 ${
               clockedIn
-                ? 'bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 cursor-pointer'
-                : 'bg-teal-500 text-white hover:bg-teal-600 cursor-pointer'
+                ? "bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 cursor-pointer"
+                : "bg-teal-500 text-white hover:bg-teal-600 cursor-pointer"
             }`}
           >
-            {actionLoading ? 'Please wait…' : clockedIn ? 'Clock Out' : 'Clock In'}
+            {actionLoading
+              ? "Please wait…"
+              : clockedIn
+                ? "Clock Out"
+                : "Clock In"}
           </button>
         </div>
 
         <div className="lg:col-span-2 bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-slate-900 font-semibold text-base">Recent Activity</h2>
+            <h2 className="text-slate-900 font-semibold text-base">
+              Recent Activity
+            </h2>
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative">
                 <input
@@ -274,7 +336,7 @@ export default function EmpDashboard() {
                 {activitySearch && (
                   <button
                     type="button"
-                    onClick={() => setActivitySearch('')}
+                    onClick={() => setActivitySearch("")}
                     aria-label="Clear activity search"
                     className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-base leading-none"
                   >
@@ -284,10 +346,14 @@ export default function EmpDashboard() {
               </div>
               <select
                 value={activityFilter}
-                onChange={(event) => setActivityFilter(event.target.value as 'All' | 'Payroll' | 'Leave')}
+                onChange={(event) =>
+                  setActivityFilter(
+                    event.target.value as "All" | "Payroll" | "Leave",
+                  )
+                }
                 className="bg-white border border-slate-200 text-slate-700 text-sm rounded-lg px-3 py-2 focus:outline-none shadow-sm"
               >
-                {['All', 'Payroll', 'Leave'].map((value) => (
+                {["All", "Payroll", "Leave"].map((value) => (
                   <option key={value}>{value}</option>
                 ))}
               </select>
@@ -306,7 +372,9 @@ export default function EmpDashboard() {
               </div>
             ))}
             {filteredRecentActivity.length === 0 && (
-              <p className="text-sm text-slate-400">No activity matches your current search/filter.</p>
+              <p className="text-sm text-slate-400">
+                No activity matches your current search/filter.
+              </p>
             )}
           </div>
         </div>

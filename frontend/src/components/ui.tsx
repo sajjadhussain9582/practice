@@ -47,7 +47,7 @@ export function StatCard({
           <p className="text-white text-2xl font-bold">{value}</p>
           {subtitle && <p className="text-teal-100 text-xs mt-1">{subtitle}</p>}
         </div>
-        <div className="relative w-10 h-10 rounded-lg bg-white/20 flex items-center justify-center flex-shrink-0">
+        <div className="relative w-10 h-10 rounded-lg bg-white/20 flex items-center justify-center shrink-0">
           <div className="[&>svg]:text-white">{icon}</div>
         </div>
       </div>
@@ -126,25 +126,35 @@ export function Avatar({
   initials,
   name,
   subtitle,
+  imageUrl,
   size = "md",
 }: {
   initials: string;
   name?: string;
   subtitle?: string;
+  imageUrl?: string | null;
   size?: "sm" | "md";
 }) {
   const sz = size === "sm" ? "w-7 h-7 text-[10px]" : "w-9 h-9 text-xs";
   return (
     <div className="flex items-center gap-2.5">
-      <div
-        className={clsx(
-          "rounded-full flex items-center justify-center font-bold flex-shrink-0",
-          sz,
-          colorForInitials(initials),
-        )}
-      >
-        {initials}
-      </div>
+      {imageUrl ? (
+        <img
+          src={imageUrl}
+          alt={name ?? initials}
+          className={clsx("rounded-full object-cover shrink-0", size === "sm" ? "w-7 h-7" : "w-9 h-9")}
+        />
+      ) : (
+        <div
+          className={clsx(
+            "rounded-full flex items-center justify-center font-bold shrink-0",
+            sz,
+            colorForInitials(initials),
+          )}
+        >
+          {initials}
+        </div>
+      )}
       {name && (
         <div>
           <p className="text-slate-800 text-sm font-medium">{name}</p>

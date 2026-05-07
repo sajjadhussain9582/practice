@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
-import { User, Mail, Phone, MapPin, Briefcase, Building2, Calendar, CreditCard, CheckCircle2 } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { User, Mail, Phone, MapPin, Briefcase, Building2, Calendar, CreditCard, CheckCircle2, Camera, X } from 'lucide-react';
 import { PageWrapper, PageHeader } from '../../components/ui';
 import { useAuth } from '../../context/useAuth';
 import { employees } from '../../lib/api';
 import { employeeStatusLabel } from '../../lib/employeeAdapters';
+import { useToast } from '../../components/Toast';
 
 type ApiEmployee = {
   id: string;
@@ -16,13 +17,19 @@ type ApiEmployee = {
   status: string;
   joinDate: string;
   avatar: string | null;
+  avatarUrl: string | null;
 };
 
 export default function EmpProfile() {
   const { user, isAuthenticated } = useAuth();
+  const toast = useToast();
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const [emp, setEmp] = useState<ApiEmployee | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [avatarFile, setAvatarFile] = useState<File | null>(null);
+  const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
 
   const load = useCallback(async () => {
     if (!isAuthenticated || user?.role !== 'EMPLOYEE' || !user.employeeId) {
@@ -59,11 +66,42 @@ export default function EmpProfile() {
     }
   }, [emp?.name]);
 
+  useEffect(() => {
+    if (!avatarFile) {
+      setAvatarPreview(null);
+      return;
+    }
+
+    const objectUrl = URL.createObjectURL(avatarFile);
+    setAvatarPreview(objectUrl);
+
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [avatarFile]);
+
   function handleBankSave(e: React.FormEvent) {
     e.preventDefault();
     setEditingBank(false);
     setBankSaved(true);
     setTimeout(() => setBankSaved(false), 3000);
+  }
+
+  async function handleAvatarUpload() {
+    if (!emp || !avatarFile) return;
+
+    try {
+      setUploadingAvatar(true);
+      const updated = (await employees.uploadAvatar(emp.id, avatarFile)) as ApiEmployee;
+      setEmp(updated);
+      setAvatarFile(null);
+      if (avatarInputRef.current) {
+        avatarInputRef.current.value = '';
+      }
+      toast('Profile photo updated.', 'success');
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Failed to update profile photo', 'error');
+    } finally {
+      setUploadingAvatar(false);
+    }
   }
 
   if (!isAuthenticated || user?.role !== 'EMPLOYEE') {
@@ -106,6 +144,7 @@ export default function EmpProfile() {
     day: 'numeric',
   });
   const avatar = emp.avatar ?? emp.name.slice(0, 2).toUpperCase();
+  const avatarSrc = avatarPreview ?? emp.avatarUrl ?? null;
   const statusUi = employeeStatusLabel(emp.status);
 
   const infoFields = [
@@ -124,9 +163,81 @@ export default function EmpProfile() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="lg:col-span-1">
           <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm text-center">
-            <div className="w-20 h-20 rounded-full bg-teal-500/10 border-2 border-teal-400/30 flex items-center justify-center mx-auto mb-4">
-              <span className="text-teal-500 text-2xl font-bold">{avatar}</span>
+            <input
+              ref={avatarInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={event => setAvatarFile(event.target.files?.[0] ?? null)}
+            />
+
+            <div className="relative mx-auto mb-4 h-24 w-24">
+              {avatarSrc ? (
+                <img
+                  src={avatarSrc}
+                  alt={emp.name}
+                  className="h-24 w-24 rounded-full border-2 border-teal-400/30 object-cover"
+                />
+              ) : (
+                <div className="flex h-24 w-24 items-center justify-center rounded-full border-2 border-teal-400/30 bg-teal-500/10">
+                  <span className="text-2xl font-bold text-teal-500">{avatar}</span>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => avatarInputRef.current?.click()}
+                className="absolute bottom-0 right-0 inline-flex h-9 w-9 items-center justify-center rounded-full border border-white bg-slate-900 text-white shadow-sm transition hover:bg-slate-700"
+                aria-label="Choose profile photo"
+              >
+                <Camera size={15} />
+              </button>
             </div>
+
+            {avatarFile && (
+              <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-3 text-left">
+                <div className="flex items-center gap-3">
+                  {avatarPreview ? (
+                    <img src={avatarPreview} alt={avatarFile.name} className="h-12 w-12 rounded-lg object-cover" />
+                  ) : null}
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-slate-700">{avatarFile.name}</p>
+                    <p className="text-xs text-slate-400">Ready to upload</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAvatarFile(null);
+                      if (avatarInputRef.current) {
+                        avatarInputRef.current.value = '';
+                      }
+                    }}
+                    className="rounded-full p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+                    aria-label="Remove selected avatar"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+                <div className="mt-3 flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleAvatarUpload()}
+                    disabled={uploadingAvatar}
+                    className="flex-1 rounded-lg bg-teal-500 px-3 py-2 text-sm font-semibold text-white hover:bg-teal-600 disabled:opacity-60"
+                  >
+                    {uploadingAvatar ? 'Uploading...' : 'Save photo'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => avatarInputRef.current?.click()}
+                    className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100"
+                  >
+                    Change
+                  </button>
+                </div>
+              </div>
+            )}
+
             <p className="text-slate-900 text-lg font-bold">{emp.name}</p>
             <p className="text-slate-500 text-sm mt-0.5">{emp.role}</p>
             <p className="text-slate-400 text-xs mt-0.5">{emp.department}</p>
@@ -150,7 +261,7 @@ export default function EmpProfile() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {infoFields.map(({ icon: Icon, label, value }) => (
                 <div key={label} className="flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-slate-50 border border-slate-100 flex items-center justify-center flex-shrink-0">
+                  <div className="w-8 h-8 rounded-lg bg-slate-50 border border-slate-100 flex items-center justify-center shrink-0">
                     <Icon size={14} className="text-slate-500" />
                   </div>
                   <div>

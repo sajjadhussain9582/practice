@@ -1,8 +1,19 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Clock, Pencil } from 'lucide-react';
-import type { AttendanceRecord } from '../types';
-import { StatCard, Badge, Avatar, PageHeader, PageWrapper, Modal } from '../components/ui';
-import { attendance, employees, type AttendanceRecordSummary } from '../lib/api';
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Clock, Pencil } from "lucide-react";
+import type { AttendanceRecord } from "../types";
+import {
+  StatCard,
+  Badge,
+  Avatar,
+  PageHeader,
+  PageWrapper,
+  Modal,
+} from "../components/ui";
+import {
+  attendance,
+  employees,
+  type AttendanceRecordSummary,
+} from "../lib/api";
 import {
   attendanceDisplayDate,
   attendanceRecordDayKey,
@@ -11,7 +22,7 @@ import {
   formatTime12h,
   formatWorkedFromClocks,
   formatYmd,
-} from '../lib/employeeAdapters';
+} from "../lib/employeeAdapters";
 
 type EmployeeSummary = {
   id: string;
@@ -29,18 +40,18 @@ type AttendanceRow = AttendanceRecord & {
 function avatarInitials(name: string, avatar?: string | null) {
   if (avatar) return avatar;
   return name
-    .split(' ')
+    .split(" ")
     .map((part) => part[0])
-    .join('')
+    .join("")
     .slice(0, 2)
     .toUpperCase();
 }
 
 function isoToLocalInput(iso: string | null): string {
-  if (!iso) return '';
+  if (!iso) return "";
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  const pad = (n: number) => String(n).padStart(2, '0');
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
@@ -53,25 +64,27 @@ function localInputToIso(value: string): string | null {
 type EditForm = {
   clockIn: string;
   clockOut: string;
-  status: AttendanceRecordSummary['status'];
+  status: AttendanceRecordSummary["status"];
   notes: string;
 };
 
 export default function Attendance() {
   const [records, setRecords] = useState<AttendanceRow[]>([]);
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'All Statuses' | AttendanceRow['status']>('All Statuses');
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<
+    "All Statuses" | AttendanceRow["status"]
+  >("All Statuses");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<AttendanceRow | null>(null);
   const [editForm, setEditForm] = useState<EditForm>({
-    clockIn: '',
-    clockOut: '',
-    status: 'PRESENT',
-    notes: '',
+    clockIn: "",
+    clockOut: "",
+    status: "PRESENT",
+    notes: "",
   });
   const [saving, setSaving] = useState(false);
-  const [editError, setEditError] = useState('');
+  const [editError, setEditError] = useState("");
 
   const loadAttendance = useCallback(async (showLoader = true) => {
     if (showLoader) setLoading(true);
@@ -80,22 +93,27 @@ export default function Attendance() {
     try {
       const today = formatYmd(new Date());
       const [employeeResponse, attendanceResponse] = await Promise.all([
-        employees.list({ status: 'ACTIVE' }),
+        employees.list({ status: "ACTIVE" }),
         attendance.list(),
       ]);
 
       const todaysAttendance = attendanceResponse.filter(
-        (record) => attendanceRecordDayKey(record) === today
+        (record) => attendanceRecordDayKey(record) === today,
       );
 
-      const employeeRows: EmployeeSummary[] = employeeResponse.map((employee) => ({
-        id: employee.id,
-        name: employee.name,
-        avatar: employee.avatar,
-      }));
+      const employeeRows: EmployeeSummary[] = employeeResponse.map(
+        (employee) => ({
+          id: employee.id,
+          name: employee.name,
+          avatar: employee.avatar,
+        }),
+      );
 
       const recordMap = new Map<string, AttendanceRecordSummary>(
-        todaysAttendance.map((record): [string, AttendanceRecordSummary] => [record.employeeId, record])
+        todaysAttendance.map((record): [string, AttendanceRecordSummary] => [
+          record.employeeId,
+          record,
+        ]),
       );
 
       const mergedRows: AttendanceRow[] = employeeRows
@@ -115,7 +133,7 @@ export default function Attendance() {
               rawClockIn: null,
               rawClockOut: null,
               hours: null,
-              status: 'Absent' as const,
+              status: "Absent" as const,
               overtime: 0,
               editedByHr: false,
             };
@@ -126,7 +144,10 @@ export default function Attendance() {
             recordId: record.id,
             employeeId: record.employeeId,
             employeeName: record.employee?.name ?? employee.name,
-            avatar: avatarInitials(record.employee?.name ?? employee.name, record.employee?.avatar ?? employee.avatar),
+            avatar: avatarInitials(
+              record.employee?.name ?? employee.name,
+              record.employee?.avatar ?? employee.avatar,
+            ),
             date: attendanceDisplayDate(record),
             clockIn: record.clockIn,
             clockOut: record.clockOut,
@@ -142,7 +163,11 @@ export default function Attendance() {
 
       setRecords(mergedRows);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load attendance records.');
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to load attendance records.",
+      );
     } finally {
       setLoading(false);
     }
@@ -158,13 +183,18 @@ export default function Attendance() {
 
   function openEdit(row: AttendanceRow) {
     if (!row.recordId) return;
-    const apiStatus = ((): AttendanceRecordSummary['status'] => {
+    const apiStatus = ((): AttendanceRecordSummary["status"] => {
       switch (row.status) {
-        case 'Present': return 'PRESENT';
-        case 'Late': return 'LATE';
-        case 'Half Day': return 'HALF_DAY';
-        case 'Absent': return 'ABSENT';
-        default: return 'PRESENT';
+        case "Present":
+          return "PRESENT";
+        case "Late":
+          return "LATE";
+        case "Half Day":
+          return "HALF_DAY";
+        case "Absent":
+          return "ABSENT";
+        default:
+          return "PRESENT";
       }
     })();
     setEditing(row);
@@ -172,14 +202,14 @@ export default function Attendance() {
       clockIn: isoToLocalInput(row.rawClockIn),
       clockOut: isoToLocalInput(row.rawClockOut),
       status: apiStatus,
-      notes: '',
+      notes: "",
     });
-    setEditError('');
+    setEditError("");
   }
 
   async function saveEdit() {
     if (!editing?.recordId) return;
-    setEditError('');
+    setEditError("");
     setSaving(true);
     try {
       await attendance.update(editing.recordId, {
@@ -191,15 +221,20 @@ export default function Attendance() {
       setEditing(null);
       await loadAttendance(false);
     } catch (err) {
-      setEditError(err instanceof Error ? err.message : 'Failed to save changes');
+      setEditError(
+        err instanceof Error ? err.message : "Failed to save changes",
+      );
     } finally {
       setSaving(false);
     }
   }
 
   const present = useMemo(
-    () => records.filter((record) => ['Present', 'Late', 'Half Day'].includes(record.status)).length,
-    [records]
+    () =>
+      records.filter((record) =>
+        ["Present", "Late", "Half Day"].includes(record.status),
+      ).length,
+    [records],
   );
   const filteredRecords = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -208,19 +243,32 @@ export default function Attendance() {
         query.length === 0 ||
         record.employeeName.toLowerCase().includes(query) ||
         record.date.toLowerCase().includes(query);
-      const matchStatus = statusFilter === 'All Statuses' || record.status === statusFilter;
+      const matchStatus =
+        statusFilter === "All Statuses" || record.status === statusFilter;
       return matchSearch && matchStatus;
     });
   }, [records, search, statusFilter]);
-  const absent = useMemo(() => records.filter((record) => record.status === 'Absent').length, [records]);
+  const absent = useMemo(
+    () => records.filter((record) => record.status === "Absent").length,
+    [records],
+  );
   const avgHours = useMemo(() => {
-    const trackedRecords = records.filter((record) => typeof record.hours === 'number');
-    if (trackedRecords.length === 0) return '0.0';
-    const total = trackedRecords.reduce((sum, record) => sum + (record.hours ?? 0), 0);
+    const trackedRecords = records.filter(
+      (record) => typeof record.hours === "number",
+    );
+    if (trackedRecords.length === 0) return "0.0";
+    const total = trackedRecords.reduce(
+      (sum, record) => sum + (record.hours ?? 0),
+      0,
+    );
     return (total / trackedRecords.length).toFixed(1);
   }, [records]);
-  const overtime = useMemo(() => records.filter((record) => record.overtime > 0).length, [records]);
-  const attendanceRate = records.length === 0 ? 0 : Math.round((present / records.length) * 100);
+  const overtime = useMemo(
+    () => records.filter((record) => record.overtime > 0).length,
+    [records],
+  );
+  const attendanceRate =
+    records.length === 0 ? 0 : Math.round((present / records.length) * 100);
 
   return (
     <PageWrapper>
@@ -233,12 +281,18 @@ export default function Attendance() {
       >
         <select
           value={statusFilter}
-          onChange={(event) => setStatusFilter(event.target.value as 'All Statuses' | AttendanceRow['status'])}
+          onChange={(event) =>
+            setStatusFilter(
+              event.target.value as "All Statuses" | AttendanceRow["status"],
+            )
+          }
           className="bg-white border border-slate-200 text-slate-700 text-sm rounded-lg px-3 py-2 focus:outline-none shadow-sm"
         >
-          {['All Statuses', 'Present', 'Late', 'Half Day', 'Absent'].map((value) => (
-            <option key={value}>{value}</option>
-          ))}
+          {["All Statuses", "Present", "Late", "Half Day", "Absent"].map(
+            (value) => (
+              <option key={value}>{value}</option>
+            ),
+          )}
         </select>
       </PageHeader>
 
@@ -287,7 +341,15 @@ export default function Attendance() {
           <table className="w-full min-w-[700px]">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50">
-                {['Employee', 'Date', 'Clock In', 'Clock Out', 'Worked', 'Status', ''].map((heading) => (
+                {[
+                  "Employee",
+                  "Date",
+                  "Clock In",
+                  "Clock Out",
+                  "Worked",
+                  "Status",
+                  "",
+                ].map((heading) => (
                   <th
                     key={heading}
                     className="text-left text-slate-500 text-xs font-semibold uppercase tracking-wider px-5 py-3.5"
@@ -300,19 +362,28 @@ export default function Attendance() {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="px-5 py-8 text-sm text-slate-500 text-center">
+                  <td
+                    colSpan={7}
+                    className="px-5 py-8 text-sm text-slate-500 text-center"
+                  >
                     Loading attendance records...
                   </td>
                 </tr>
               ) : records.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-5 py-8 text-sm text-slate-500 text-center">
+                  <td
+                    colSpan={7}
+                    className="px-5 py-8 text-sm text-slate-500 text-center"
+                  >
                     No active employees found for this organization.
                   </td>
                 </tr>
               ) : filteredRecords.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-5 py-8 text-sm text-slate-500 text-center">
+                  <td
+                    colSpan={7}
+                    className="px-5 py-8 text-sm text-slate-500 text-center"
+                  >
                     No attendance records match your current search/filter.
                   </td>
                 </tr>
@@ -321,20 +392,29 @@ export default function Attendance() {
                   <tr
                     key={record.id}
                     className="border-b border-slate-100 hover:bg-slate-50"
-                    style={{ transition: 'background 0.15s' }}
+                    style={{ transition: "background 0.15s" }}
                   >
                     <td className="px-5 py-3.5">
-                      <Avatar initials={record.avatar} name={record.employeeName} />
+                      <Avatar
+                        initials={record.avatar}
+                        name={record.employeeName}
+                      />
                     </td>
-                    <td className="px-5 py-3.5 text-slate-500 text-sm">{record.date}</td>
-                    <td className="px-5 py-3.5 text-slate-700 text-sm font-medium">
-                      {formatTime12h(record.clockIn) ?? '—'}
+                    <td className="px-5 py-3.5 text-slate-500 text-sm">
+                      {record.date}
                     </td>
                     <td className="px-5 py-3.5 text-slate-700 text-sm font-medium">
-                      {formatTime12h(record.clockOut) ?? '—'}
+                      {formatTime12h(record.clockIn) ?? "—"}
                     </td>
                     <td className="px-5 py-3.5 text-slate-700 text-sm font-medium">
-                      {formatWorkedFromClocks(record.clockIn, record.clockOut, record.hours)}
+                      {formatTime12h(record.clockOut) ?? "—"}
+                    </td>
+                    <td className="px-5 py-3.5 text-slate-700 text-sm font-medium">
+                      {formatWorkedFromClocks(
+                        record.clockIn,
+                        record.clockOut,
+                        record.hours,
+                      )}
                     </td>
                     <td className="px-5 py-3.5">
                       <div className="flex items-center gap-2">
@@ -373,39 +453,57 @@ export default function Attendance() {
       <Modal
         isOpen={Boolean(editing)}
         onClose={() => setEditing(null)}
-        title={editing ? `Edit attendance — ${editing.employeeName}` : 'Edit attendance'}
+        title={
+          editing
+            ? `Edit attendance — ${editing.employeeName}`
+            : "Edit attendance"
+        }
       >
         {editing && (
           <div className="space-y-4">
             <p className="text-xs text-slate-500">
-              Saving will mark this record as manually edited. Future device syncs won't overwrite it.
+              Saving will mark this record as manually edited. Future device
+              syncs won't overwrite it.
             </p>
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="text-slate-500 text-xs mb-1 block">Clock In</label>
+                <label className="text-slate-500 text-xs mb-1 block">
+                  Clock In
+                </label>
                 <input
                   type="datetime-local"
                   value={editForm.clockIn}
-                  onChange={(e) => setEditForm((p) => ({ ...p, clockIn: e.target.value }))}
+                  onChange={(e) =>
+                    setEditForm((p) => ({ ...p, clockIn: e.target.value }))
+                  }
                   className="w-full bg-slate-50 border border-slate-200 text-slate-800 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400"
                 />
               </div>
               <div>
-                <label className="text-slate-500 text-xs mb-1 block">Clock Out</label>
+                <label className="text-slate-500 text-xs mb-1 block">
+                  Clock Out
+                </label>
                 <input
                   type="datetime-local"
                   value={editForm.clockOut}
-                  onChange={(e) => setEditForm((p) => ({ ...p, clockOut: e.target.value }))}
+                  onChange={(e) =>
+                    setEditForm((p) => ({ ...p, clockOut: e.target.value }))
+                  }
                   className="w-full bg-slate-50 border border-slate-200 text-slate-800 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400"
                 />
               </div>
             </div>
             <div>
-              <label className="text-slate-500 text-xs mb-1 block">Status</label>
+              <label className="text-slate-500 text-xs mb-1 block">
+                Status
+              </label>
               <select
                 value={editForm.status}
                 onChange={(e) =>
-                  setEditForm((p) => ({ ...p, status: e.target.value as AttendanceRecordSummary['status'] }))
+                  setEditForm((p) => ({
+                    ...p,
+                    status: e.target.value as AttendanceRecordSummary["status"],
+                  }))
                 }
                 className="w-full bg-slate-50 border border-slate-200 text-slate-800 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400"
               >
@@ -419,7 +517,9 @@ export default function Attendance() {
               <label className="text-slate-500 text-xs mb-1 block">Notes</label>
               <textarea
                 value={editForm.notes}
-                onChange={(e) => setEditForm((p) => ({ ...p, notes: e.target.value }))}
+                onChange={(e) =>
+                  setEditForm((p) => ({ ...p, notes: e.target.value }))
+                }
                 rows={2}
                 placeholder="Reason for adjustment, if any."
                 className="w-full bg-slate-50 border border-slate-200 text-slate-800 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400"
@@ -444,7 +544,7 @@ export default function Attendance() {
                 disabled={saving}
                 className="px-5 py-2 bg-teal-500 hover:bg-teal-600 disabled:opacity-60 text-white text-sm font-medium rounded-lg"
               >
-                {saving ? 'Saving...' : 'Save changes'}
+                {saving ? "Saving..." : "Save changes"}
               </button>
             </div>
           </div>

@@ -1,8 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
-import { DollarSign, TrendingUp, FileText } from 'lucide-react';
-import { StatCard, Badge, Avatar, PageHeader, PageWrapper } from '../components/ui';
-import { payroll } from '../lib/api';
-import { payrollStatusLabel } from '../lib/employeeAdapters';
+import { useEffect, useMemo, useState } from "react";
+import { DollarSign, TrendingUp, FileText } from "lucide-react";
+import {
+  StatCard,
+  Badge,
+  Avatar,
+  PageHeader,
+  PageWrapper,
+} from "../components/ui";
+import { payroll } from "../lib/api";
+import { payrollStatusLabel } from "../lib/employeeAdapters";
 
 type PayrollRow = {
   id: string;
@@ -14,12 +20,15 @@ type PayrollRow = {
   deductions: number;
   tax: number;
   netPay: number;
-  status: 'Processed' | 'Pending' | 'Failed';
+  status: "Processed" | "Pending" | "Failed";
   month: string;
 };
 
 function getMonthLabel(date: Date) {
-  return new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' }).format(date);
+  return new Intl.DateTimeFormat("en-US", {
+    month: "long",
+    year: "numeric",
+  }).format(date);
 }
 
 function getMonthOptions() {
@@ -31,9 +40,9 @@ function getMonthOptions() {
 }
 
 function formatCurrency(amount: number) {
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
     maximumFractionDigits: 0,
   }).format(amount);
 }
@@ -41,9 +50,9 @@ function formatCurrency(amount: number) {
 function avatarInitials(name: string, avatar?: string | null) {
   if (avatar) return avatar;
   return name
-    .split(' ')
+    .split(" ")
     .map((part) => part[0])
-    .join('')
+    .join("")
     .slice(0, 2)
     .toUpperCase();
 }
@@ -52,8 +61,10 @@ export default function Payroll() {
   const monthOptions = useMemo(() => getMonthOptions(), []);
   const [month, setMonth] = useState(monthOptions[0]);
   const [records, setRecords] = useState<PayrollRow[]>([]);
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'All Statuses' | PayrollRow['status']>('All Statuses');
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<
+    "All Statuses" | PayrollRow["status"]
+  >("All Statuses");
   const [loading, setLoading] = useState(true);
   const [runningPayroll, setRunningPayroll] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -73,9 +84,12 @@ export default function Payroll() {
         setRecords(
           response.map((record) => ({
             id: record.id,
-            employeeName: record.employee?.name ?? 'Unknown Employee',
-            avatar: avatarInitials(record.employee?.name ?? 'Unknown Employee', record.employee?.avatar),
-            department: record.employee?.department ?? '—',
+            employeeName: record.employee?.name ?? "Unknown Employee",
+            avatar: avatarInitials(
+              record.employee?.name ?? "Unknown Employee",
+              record.employee?.avatar,
+            ),
+            department: record.employee?.department ?? "—",
             baseSalary: Number(record.baseSalary ?? 0),
             overtime: Number(record.overtime ?? 0),
             deductions: Number(record.deductions ?? 0),
@@ -83,11 +97,15 @@ export default function Payroll() {
             netPay: Number(record.netPay ?? 0),
             status: payrollStatusLabel(record.status),
             month: record.month,
-          }))
+          })),
         );
       } catch (err) {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Failed to load payroll records.');
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Failed to load payroll records.",
+          );
         }
       } finally {
         if (!cancelled) {
@@ -110,23 +128,28 @@ export default function Payroll() {
         query.length === 0 ||
         record.employeeName.toLowerCase().includes(query) ||
         record.department.toLowerCase().includes(query);
-      const matchStatus = statusFilter === 'All Statuses' || record.status === statusFilter;
+      const matchStatus =
+        statusFilter === "All Statuses" || record.status === statusFilter;
       return matchSearch && matchStatus;
     });
   }, [records, search, statusFilter]);
 
   const totalPayroll = useMemo(
     () => filteredRecords.reduce((sum, record) => sum + record.netPay, 0),
-    [filteredRecords]
+    [filteredRecords],
   );
-  const totalTax = useMemo(() => filteredRecords.reduce((sum, record) => sum + record.tax, 0), [filteredRecords]);
+  const totalTax = useMemo(
+    () => filteredRecords.reduce((sum, record) => sum + record.tax, 0),
+    [filteredRecords],
+  );
   const totalOvertime = useMemo(
     () => filteredRecords.reduce((sum, record) => sum + record.overtime, 0),
-    [filteredRecords]
+    [filteredRecords],
   );
   const processed = useMemo(
-    () => filteredRecords.filter((record) => record.status === 'Processed').length,
-    [filteredRecords]
+    () =>
+      filteredRecords.filter((record) => record.status === "Processed").length,
+    [filteredRecords],
   );
 
   async function handleRunPayroll() {
@@ -141,9 +164,12 @@ export default function Payroll() {
       setRecords(
         refreshed.map((record) => ({
           id: record.id,
-          employeeName: record.employee?.name ?? 'Unknown Employee',
-          avatar: avatarInitials(record.employee?.name ?? 'Unknown Employee', record.employee?.avatar),
-          department: record.employee?.department ?? '—',
+          employeeName: record.employee?.name ?? "Unknown Employee",
+          avatar: avatarInitials(
+            record.employee?.name ?? "Unknown Employee",
+            record.employee?.avatar,
+          ),
+          department: record.employee?.department ?? "—",
           baseSalary: Number(record.baseSalary ?? 0),
           overtime: Number(record.overtime ?? 0),
           deductions: Number(record.deductions ?? 0),
@@ -151,10 +177,12 @@ export default function Payroll() {
           netPay: Number(record.netPay ?? 0),
           status: payrollStatusLabel(record.status),
           month: record.month,
-        }))
+        })),
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to process payroll.');
+      setError(
+        err instanceof Error ? err.message : "Failed to process payroll.",
+      );
     } finally {
       setRunningPayroll(false);
     }
@@ -180,10 +208,14 @@ export default function Payroll() {
         </select>
         <select
           value={statusFilter}
-          onChange={(event) => setStatusFilter(event.target.value as 'All Statuses' | PayrollRow['status'])}
+          onChange={(event) =>
+            setStatusFilter(
+              event.target.value as "All Statuses" | PayrollRow["status"],
+            )
+          }
           className="bg-white border border-slate-200 text-slate-700 text-sm rounded-lg px-3 py-2 focus:outline-none shadow-sm"
         >
-          {['All Statuses', 'Processed', 'Pending', 'Failed'].map((value) => (
+          {["All Statuses", "Processed", "Pending", "Failed"].map((value) => (
             <option key={value}>{value}</option>
           ))}
         </select>
@@ -193,7 +225,7 @@ export default function Payroll() {
           className="flex items-center gap-2 bg-teal-500 hover:bg-teal-600 disabled:opacity-60 text-white text-sm px-4 py-2 rounded-lg shadow-sm"
         >
           <FileText size={14} />
-          {runningPayroll ? 'Processing...' : 'Process Payroll'}
+          {runningPayroll ? "Processing..." : "Process Payroll"}
         </button>
       </PageHeader>
 
@@ -235,7 +267,11 @@ export default function Payroll() {
         <StatCard
           title="Processed"
           value={`${processed}/${filteredRecords.length}`}
-          subtitle={filteredRecords.length > 0 ? 'Payroll records ready' : 'No payroll yet'}
+          subtitle={
+            filteredRecords.length > 0
+              ? "Payroll records ready"
+              : "No payroll yet"
+          }
           subtitleColor="text-teal-600"
           iconBg="bg-teal-50"
           icon={<DollarSign size={18} className="text-teal-600" />}
@@ -247,7 +283,16 @@ export default function Payroll() {
           <table className="w-full min-w-[780px]">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50">
-                {['Employee', 'Department', 'Base Salary', 'Overtime', 'Deductions', 'Tax', 'Net Pay', 'Status'].map((heading) => (
+                {[
+                  "Employee",
+                  "Department",
+                  "Base Salary",
+                  "Overtime",
+                  "Deductions",
+                  "Tax",
+                  "Net Pay",
+                  "Status",
+                ].map((heading) => (
                   <th
                     key={heading}
                     className="text-left text-slate-500 text-xs font-semibold uppercase tracking-wider px-5 py-3.5"
@@ -260,40 +305,70 @@ export default function Payroll() {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={8} className="px-5 py-8 text-sm text-slate-500 text-center">
+                  <td
+                    colSpan={8}
+                    className="px-5 py-8 text-sm text-slate-500 text-center"
+                  >
                     Loading payroll records...
                   </td>
                 </tr>
               ) : records.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-5 py-8 text-sm text-slate-500 text-center">
-                    No payroll records found for {month}. Use "Process Payroll" to generate them.
+                  <td
+                    colSpan={8}
+                    className="px-5 py-8 text-sm text-slate-500 text-center"
+                  >
+                    No payroll records found for {month}. Use "Process Payroll"
+                    to generate them.
                   </td>
                 </tr>
               ) : filteredRecords.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-5 py-8 text-sm text-slate-500 text-center">
+                  <td
+                    colSpan={8}
+                    className="px-5 py-8 text-sm text-slate-500 text-center"
+                  >
                     No payroll records match your current search/filter.
                   </td>
                 </tr>
               ) : (
                 filteredRecords.map((record) => (
-                  <tr key={record.id} className="border-b border-slate-100 hover:bg-slate-50">
+                  <tr
+                    key={record.id}
+                    className="border-b border-slate-100 hover:bg-slate-50"
+                  >
                     <td className="px-5 py-3.5">
-                      <Avatar initials={record.avatar} name={record.employeeName} />
+                      <Avatar
+                        initials={record.avatar}
+                        name={record.employeeName}
+                      />
                     </td>
-                    <td className="px-5 py-3.5 text-slate-500 text-sm">{record.department}</td>
-                    <td className="px-5 py-3.5 text-slate-700 text-sm">{formatCurrency(record.baseSalary)}</td>
+                    <td className="px-5 py-3.5 text-slate-500 text-sm">
+                      {record.department}
+                    </td>
+                    <td className="px-5 py-3.5 text-slate-700 text-sm">
+                      {formatCurrency(record.baseSalary)}
+                    </td>
                     <td className="px-5 py-3.5 text-sm">
                       {record.overtime > 0 ? (
-                        <span className="text-amber-600 font-medium">{formatCurrency(record.overtime)}</span>
+                        <span className="text-amber-600 font-medium">
+                          {formatCurrency(record.overtime)}
+                        </span>
                       ) : (
-                        <span className="text-slate-400">{formatCurrency(0)}</span>
+                        <span className="text-slate-400">
+                          {formatCurrency(0)}
+                        </span>
                       )}
                     </td>
-                    <td className="px-5 py-3.5 text-red-600 text-sm">{formatCurrency(record.deductions)}</td>
-                    <td className="px-5 py-3.5 text-red-600 text-sm">{formatCurrency(record.tax)}</td>
-                    <td className="px-5 py-3.5 text-slate-900 text-sm font-semibold">{formatCurrency(record.netPay)}</td>
+                    <td className="px-5 py-3.5 text-red-600 text-sm">
+                      {formatCurrency(record.deductions)}
+                    </td>
+                    <td className="px-5 py-3.5 text-red-600 text-sm">
+                      {formatCurrency(record.tax)}
+                    </td>
+                    <td className="px-5 py-3.5 text-slate-900 text-sm font-semibold">
+                      {formatCurrency(record.netPay)}
+                    </td>
                     <td className="px-5 py-3.5">
                       <Badge status={record.status} />
                     </td>

@@ -22,6 +22,8 @@ import {
   Trash2,
   Pencil,
   ScanEye,
+  Camera,
+  X,
 } from "lucide-react";
 import {
   employees as employeeApi,
@@ -770,11 +772,104 @@ function Select({
   );
 }
 
+function EmployeeAvatarEditor({
+  employee,
+  previewUrl,
+  pendingFile,
+  uploading,
+  onChoose,
+  onClear,
+  onUpload,
+}: {
+  employee: EmployeeRecord;
+  previewUrl: string | null;
+  pendingFile: File | null;
+  uploading: boolean;
+  onChoose: () => void;
+  onClear: () => void;
+  onUpload: () => void;
+}) {
+  const displayInitials = avatarFor(employee.name, employee.avatar);
+  const displayImage = previewUrl ?? employee.avatarUrl ?? null;
+
+  return (
+    <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+      <div className="flex items-center gap-4">
+        {displayImage ? (
+          <img
+            src={displayImage}
+            alt={employee.name}
+            className="h-16 w-16 rounded-full border border-slate-200 object-cover"
+          />
+        ) : (
+          <div className="flex h-16 w-16 items-center justify-center rounded-full bg-teal-100 text-lg font-bold text-teal-700">
+            {displayInitials}
+          </div>
+        )}
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-medium text-slate-700">Profile photo</p>
+          <p className="mt-0.5 text-xs text-slate-400">
+            Upload a square image for the cleanest employee avatar.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onChoose}
+          className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:border-teal-300 hover:text-teal-700"
+        >
+          <Camera size={14} />
+          {employee.avatarUrl || pendingFile ? "Change" : "Upload"}
+        </button>
+      </div>
+
+      {pendingFile && (
+        <div className="mt-3 rounded-lg border border-slate-200 bg-white p-3">
+          <div className="flex items-center gap-3">
+            {previewUrl ? (
+              <img
+                src={previewUrl}
+                alt={pendingFile.name}
+                className="h-12 w-12 rounded-lg object-cover"
+              />
+            ) : null}
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium text-slate-700">
+                {pendingFile.name}
+              </p>
+              <p className="text-xs text-slate-400">Ready to replace current avatar</p>
+            </div>
+            <button
+              type="button"
+              onClick={onClear}
+              className="rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              aria-label="Remove selected avatar"
+            >
+              <X size={14} />
+            </button>
+          </div>
+          <div className="mt-3 flex justify-end">
+            <button
+              type="button"
+              onClick={onUpload}
+              disabled={uploading}
+              className="rounded-lg bg-teal-500 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-600 disabled:opacity-60"
+            >
+              {uploading ? "Uploading..." : "Save photo"}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── Page component ──────────────────────────────────────────────────────────
 export default function Employees() {
   const { user } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
+  const addAvatarInputRef = useRef<HTMLInputElement | null>(null);
+  const editAvatarInputRef = useRef<HTMLInputElement | null>(null);
 
   const [rows, setRows] = useState<EmployeeRecord[]>([]);
   const [search, setSearch] = useState("");
@@ -788,6 +883,11 @@ export default function Employees() {
   const [editing, setEditing] = useState<EmployeeRecord | null>(null);
   const [deleting, setDeleting] = useState<EmployeeRecord | null>(null);
   const [deleteText, setDeleteText] = useState("");
+  const [addAvatarFile, setAddAvatarFile] = useState<File | null>(null);
+  const [addAvatarPreview, setAddAvatarPreview] = useState<string | null>(null);
+  const [editAvatarFile, setEditAvatarFile] = useState<File | null>(null);
+  const [editAvatarPreview, setEditAvatarPreview] = useState<string | null>(null);
+  const [avatarSaving, setAvatarSaving] = useState(false);
 
   // Forms
   const [addForm, setAddForm] = useState<AddFormState>(initialAddForm);
@@ -829,6 +929,30 @@ export default function Employees() {
   useEffect(() => {
     void fetchEmployees();
   }, [fetchEmployees]);
+
+  useEffect(() => {
+    if (!addAvatarFile) {
+      setAddAvatarPreview(null);
+      return;
+    }
+
+    const objectUrl = URL.createObjectURL(addAvatarFile);
+    setAddAvatarPreview(objectUrl);
+
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [addAvatarFile]);
+
+  useEffect(() => {
+    if (!editAvatarFile) {
+      setEditAvatarPreview(null);
+      return;
+    }
+
+    const objectUrl = URL.createObjectURL(editAvatarFile);
+    setEditAvatarPreview(objectUrl);
+
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [editAvatarFile]);
 
   // Load devices + shifts when any modal/drawer that needs them opens
   const needLinked = showAdd || Boolean(editing);
@@ -901,7 +1025,7 @@ export default function Employees() {
 
     try {
       setSaving(true);
-      await employeeApi.create({
+      const created = await employeeApi.create({
         name: addForm.name.trim(),
         email: addForm.email.trim(),
         phone: addForm.phone.trim() || undefined,
@@ -914,8 +1038,15 @@ export default function Employees() {
         deviceUserId: addForm.deviceUserId || undefined,
         shiftPolicyId: addForm.shiftPolicyId || undefined,
       });
-      toast("Employee added.", "success");
+      if (addAvatarFile) {
+        await employeeApi.uploadAvatar(created.id, addAvatarFile);
+      }
+      toast(addAvatarFile ? "Employee added with profile photo." : "Employee added.", "success");
       setAddForm(initialAddForm);
+      setAddAvatarFile(null);
+      if (addAvatarInputRef.current) {
+        addAvatarInputRef.current.value = "";
+      }
       setShowAdd(false);
       await fetchEmployees();
     } catch (err) {
@@ -934,6 +1065,36 @@ export default function Employees() {
     setEditForm(fromEmployee(emp));
     setDeviceUsers([]);
     setDeviceUsersError("");
+    setEditAvatarFile(null);
+    if (editAvatarInputRef.current) {
+      editAvatarInputRef.current.value = "";
+    }
+  }
+
+  async function handleAvatarSave() {
+    if (!editing || !editAvatarFile) return;
+
+    try {
+      setAvatarSaving(true);
+      const updated = await employeeApi.uploadAvatar(editing.id, editAvatarFile);
+      setEditing(updated);
+      setViewing((current) => (current?.id === updated.id ? updated : current));
+      setRows((current) =>
+        current.map((row) => (row.id === updated.id ? updated : row)),
+      );
+      setEditAvatarFile(null);
+      if (editAvatarInputRef.current) {
+        editAvatarInputRef.current.value = "";
+      }
+      toast("Employee photo updated.", "success");
+    } catch (err) {
+      toast(
+        err instanceof Error ? err.message : "Failed to update employee photo",
+        "error",
+      );
+    } finally {
+      setAvatarSaving(false);
+    }
   }
 
   async function handleEditSave() {
@@ -1031,6 +1192,10 @@ export default function Employees() {
         <button
           onClick={() => {
             setAddForm(initialAddForm);
+            setAddAvatarFile(null);
+            if (addAvatarInputRef.current) {
+              addAvatarInputRef.current.value = "";
+            }
             setShowAdd(true);
           }}
           disabled={!user?.orgId}
@@ -1055,7 +1220,7 @@ export default function Employees() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[700px]">
+            <table className="w-full min-w-175">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50">
                   {[
@@ -1086,6 +1251,7 @@ export default function Employees() {
                     <td className="px-5 py-3.5">
                       <Avatar
                         initials={avatarFor(emp.name, emp.avatar)}
+                        imageUrl={emp.avatarUrl}
                         name={emp.name}
                         subtitle={emp.email}
                       />
@@ -1140,9 +1306,17 @@ export default function Employees() {
         {viewing && (
           <div>
             <div className="mb-6 flex flex-col items-center">
-              <div className="mb-3 flex h-16 w-16 items-center justify-center rounded-full bg-teal-100 text-2xl font-bold text-teal-700">
-                {avatarFor(viewing.name, viewing.avatar)}
-              </div>
+              {viewing.avatarUrl ? (
+                <img
+                  src={viewing.avatarUrl}
+                  alt={viewing.name}
+                  className="mb-3 h-16 w-16 rounded-full border border-slate-200 object-cover"
+                />
+              ) : (
+                <div className="mb-3 flex h-16 w-16 items-center justify-center rounded-full bg-teal-100 text-2xl font-bold text-teal-700">
+                  {avatarFor(viewing.name, viewing.avatar)}
+                </div>
+              )}
               <p className="text-slate-900 font-semibold text-lg">
                 {viewing.name}
               </p>
@@ -1200,6 +1374,62 @@ export default function Employees() {
             <strong>{user?.org?.name ?? "current organization"}</strong>
           </span>
         </div>
+        <input
+          ref={addAvatarInputRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(event) => setAddAvatarFile(event.target.files?.[0] ?? null)}
+        />
+        <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
+          <div className="flex items-center gap-4">
+            {addAvatarPreview ? (
+              <img
+                src={addAvatarPreview}
+                alt={addAvatarFile?.name ?? "Selected avatar"}
+                className="h-16 w-16 rounded-full border border-slate-200 object-cover"
+              />
+            ) : (
+              <div className="flex h-16 w-16 items-center justify-center rounded-full bg-teal-100 text-lg font-bold text-teal-700">
+                {avatarFor(addForm.name || "Employee")}
+              </div>
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium text-slate-700">Profile photo</p>
+              <p className="mt-0.5 text-xs text-slate-400">
+                Optional now. If you choose one, it uploads right after the employee is created.
+              </p>
+              {addAvatarFile && (
+                <p className="mt-1 truncate text-xs text-slate-500">{addAvatarFile.name}</p>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => addAvatarInputRef.current?.click()}
+                className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:border-teal-300 hover:text-teal-700"
+              >
+                <Camera size={14} />
+                {addAvatarFile ? "Change" : "Upload"}
+              </button>
+              {addAvatarFile && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAddAvatarFile(null);
+                    if (addAvatarInputRef.current) {
+                      addAvatarInputRef.current.value = "";
+                    }
+                  }}
+                  className="rounded-full p-2 text-slate-400 hover:bg-white hover:text-slate-700"
+                  aria-label="Remove selected avatar"
+                >
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
         <AddEmployeeFields
           form={addForm}
           setForm={setAddForm}
@@ -1211,7 +1441,13 @@ export default function Employees() {
         />
         <div className="flex justify-end gap-3 mt-5">
           <button
-            onClick={() => setShowAdd(false)}
+            onClick={() => {
+              setShowAdd(false);
+              setAddAvatarFile(null);
+              if (addAvatarInputRef.current) {
+                addAvatarInputRef.current.value = "";
+              }
+            }}
             className="px-4 py-2 text-sm text-slate-500 hover:text-slate-700"
           >
             Cancel
@@ -1239,7 +1475,7 @@ export default function Employees() {
       >
         <SheetContent
           side="right"
-          className="max-w-[460px] flex h-dvh flex-col p-0"
+          className="max-w-115 flex h-dvh flex-col p-0"
         >
           <div className="border-b border-slate-200 px-6 py-4 flex items-center justify-between">
             <div>
@@ -1254,15 +1490,40 @@ export default function Employees() {
           </div>
           <SheetBody>
             {editing && editForm && (
-              <EditEmployeeFields
-                form={editForm}
-                setForm={setEditForm as Dispatch<SetStateAction<EditFormState>>}
-                deviceList={deviceList}
-                deviceUsers={deviceUsers}
-                deviceUsersLoading={deviceUsersLoading}
-                deviceUsersError={deviceUsersError}
-                shiftList={shiftList}
-              />
+              <div className="space-y-4">
+                <input
+                  ref={editAvatarInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(event) =>
+                    setEditAvatarFile(event.target.files?.[0] ?? null)
+                  }
+                />
+                <EmployeeAvatarEditor
+                  employee={editing}
+                  previewUrl={editAvatarPreview}
+                  pendingFile={editAvatarFile}
+                  uploading={avatarSaving}
+                  onChoose={() => editAvatarInputRef.current?.click()}
+                  onClear={() => {
+                    setEditAvatarFile(null);
+                    if (editAvatarInputRef.current) {
+                      editAvatarInputRef.current.value = "";
+                    }
+                  }}
+                  onUpload={() => void handleAvatarSave()}
+                />
+                <EditEmployeeFields
+                  form={editForm}
+                  setForm={setEditForm as Dispatch<SetStateAction<EditFormState>>}
+                  deviceList={deviceList}
+                  deviceUsers={deviceUsers}
+                  deviceUsersLoading={deviceUsersLoading}
+                  deviceUsersError={deviceUsersError}
+                  shiftList={shiftList}
+                />
+              </div>
             )}
           </SheetBody>
           <div className="border-t border-slate-200 px-6 py-4 flex justify-end gap-3">
