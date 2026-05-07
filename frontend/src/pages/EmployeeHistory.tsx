@@ -9,6 +9,7 @@ import {
   Upload,
 } from "lucide-react";
 import {
+  attendance as attendanceApi,
   employees as employeeApi,
   documents,
   type DocumentRecord,
@@ -180,6 +181,7 @@ export default function EmployeeHistory() {
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [docSaving, setDocSaving] = useState(false);
+  const [savingOtId, setSavingOtId] = useState<string | null>(null);
   const [showUploadDoc, setShowUploadDoc] = useState(false);
   const [editingDoc, setEditingDoc] = useState<DocumentRecord | null>(null);
   const [deletingDoc, setDeletingDoc] = useState<DocumentRecord | null>(null);
@@ -209,6 +211,25 @@ export default function EmployeeHistory() {
       setTab("documents");
     }
   }, [canManageDocuments, searchParams]);
+
+  async function decideOvertime(recordId: string, decision: "APPROVED" | "REJECTED") {
+    setSavingOtId(recordId);
+    try {
+      await attendanceApi.update(recordId, { overtimeStatus: decision });
+      if (data) {
+        setData({
+          ...data,
+          attendance: data.attendance.map((r) =>
+            r.id === recordId ? { ...r, overtimeStatus: decision } : r,
+          ),
+        });
+      }
+    } catch {
+      // silent — a toast system can be wired here if needed
+    } finally {
+      setSavingOtId(null);
+    }
+  }
 
   async function refreshDocuments(employeeId: string) {
     const docs = await documents.list({ employeeId });
@@ -809,6 +830,7 @@ export default function EmployeeHistory() {
                       "Overtime",
                       "Notes",
                       "HR Edited",
+                      "OT Action",
                     ].map((h) => (
                       <th
                         key={h}
@@ -852,8 +874,18 @@ export default function EmployeeHistory() {
                           }
                         />
                       </td>
-                      <td className="px-4 py-3 text-sm text-slate-600">
-                        {r.overtime > 0 ? `${r.overtime}h` : "—"}
+                      <td className="px-4 py-3 text-sm">
+                        {r.overtime > 0 ? (
+                          <span className={`inline-flex items-center gap-1 text-[11px] font-medium px-1.5 py-0.5 rounded ${
+                            r.overtimeStatus === "APPROVED"
+                              ? "bg-emerald-50 text-emerald-700"
+                              : r.overtimeStatus === "REJECTED"
+                                ? "bg-red-50 text-red-600"
+                                : "bg-amber-50 text-amber-700"
+                          }`}>
+                            {r.overtime}h
+                          </span>
+                        ) : "—"}
                       </td>
                       <td className="px-4 py-3 text-sm text-slate-500 max-w-45 truncate">
                         {r.notes ?? "—"}
@@ -865,6 +897,34 @@ export default function EmployeeHistory() {
                           </span>
                         ) : (
                           <span className="text-slate-400 text-xs">—</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-sm">
+                        {r.overtime > 0 && !r.overtimeStatus || r.overtimeStatus === "PENDING" ? (
+                          <div className="flex gap-1.5">
+                            <button
+                              onClick={() => void decideOvertime(r.id, "REJECTED")}
+                              disabled={savingOtId === r.id}
+                              className="px-2 py-1 text-[11px] font-medium rounded border border-red-200 text-red-600 hover:bg-red-50 disabled:opacity-50"
+                            >
+                              Reject
+                            </button>
+                            <button
+                              onClick={() => void decideOvertime(r.id, "APPROVED")}
+                              disabled={savingOtId === r.id}
+                              className="px-2 py-1 text-[11px] font-medium rounded bg-emerald-500 hover:bg-emerald-600 text-white disabled:opacity-50"
+                            >
+                              {savingOtId === r.id ? "…" : "Approve"}
+                            </button>
+                          </div>
+                        ) : r.overtime > 0 ? (
+                          <span className={`text-[11px] font-medium ${
+                            r.overtimeStatus === "APPROVED" ? "text-emerald-600" : "text-red-500"
+                          }`}>
+                            {r.overtimeStatus === "APPROVED" ? "Approved" : "Rejected"}
+                          </span>
+                        ) : (
+                          <span className="text-slate-300">—</span>
                         )}
                       </td>
                     </tr>

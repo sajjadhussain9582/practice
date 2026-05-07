@@ -35,6 +35,8 @@ type AttendanceRow = AttendanceRecord & {
   rawClockOut: string | null;
   recordId: string | null;
   editedByHr: boolean;
+  overtimeStatus: AttendanceRecordSummary["overtimeStatus"];
+  overtimeNote: string | null;
 };
 
 function avatarInitials(name: string, avatar?: string | null) {
@@ -66,6 +68,7 @@ type EditForm = {
   clockOut: string;
   status: AttendanceRecordSummary["status"];
   notes: string;
+  overtimeNote: string;
 };
 
 export default function Attendance() {
@@ -82,8 +85,10 @@ export default function Attendance() {
     clockOut: "",
     status: "PRESENT",
     notes: "",
+    overtimeNote: "",
   });
   const [saving, setSaving] = useState(false);
+  const [savingOt, setSavingOt] = useState(false);
   const [editError, setEditError] = useState("");
 
   const loadAttendance = useCallback(async (showLoader = true) => {
@@ -136,6 +141,8 @@ export default function Attendance() {
               status: "Absent" as const,
               overtime: 0,
               editedByHr: false,
+              overtimeStatus: null,
+              overtimeNote: null,
             };
           }
 
@@ -157,6 +164,8 @@ export default function Attendance() {
             status: attendanceStatusLabel(record.status),
             overtime: Number(record.overtime ?? 0),
             editedByHr: Boolean(record.editedByHr),
+            overtimeStatus: record.overtimeStatus ?? null,
+            overtimeNote: record.overtimeNote ?? null,
           };
         })
         .sort((a, b) => a.employeeName.localeCompare(b.employeeName));
@@ -203,8 +212,27 @@ export default function Attendance() {
       clockOut: isoToLocalInput(row.rawClockOut),
       status: apiStatus,
       notes: "",
+      overtimeNote: row.overtimeNote ?? "",
     });
     setEditError("");
+  }
+
+  async function decideOvertime(decision: "APPROVED" | "REJECTED") {
+    if (!editing?.recordId) return;
+    setEditError("");
+    setSavingOt(true);
+    try {
+      await attendance.update(editing.recordId, {
+        overtimeStatus: decision,
+        overtimeNote: editForm.overtimeNote || undefined,
+      });
+      setEditing(null);
+      await loadAttendance(false);
+    } catch (err) {
+      setEditError(err instanceof Error ? err.message : "Failed to save overtime decision");
+    } finally {
+      setSavingOt(false);
+    }
   }
 
   async function saveEdit() {
@@ -348,6 +376,7 @@ export default function Attendance() {
                   "Clock Out",
                   "Worked",
                   "Status",
+                  "Overtime",
                   "",
                 ].map((heading) => (
                   <th
@@ -363,7 +392,7 @@ export default function Attendance() {
               {loading ? (
                 <tr>
                   <td
-                    colSpan={7}
+                    colSpan={8}
                     className="px-5 py-8 text-sm text-slate-500 text-center"
                   >
                     Loading attendance records...
@@ -372,7 +401,7 @@ export default function Attendance() {
               ) : records.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={7}
+                    colSpan={8}
                     className="px-5 py-8 text-sm text-slate-500 text-center"
                   >
                     No active employees found for this organization.
@@ -381,7 +410,7 @@ export default function Attendance() {
               ) : filteredRecords.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={7}
+                    colSpan={8}
                     className="px-5 py-8 text-sm text-slate-500 text-center"
                   >
                     No attendance records match your current search/filter.
@@ -428,6 +457,26 @@ export default function Attendance() {
                           </span>
                         )}
                       </div>
+                    </td>
+                    <td className="px-5 py-3.5 text-sm">
+                      {record.overtime > 0 ? (
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium ${
+                          record.overtimeStatus === "APPROVED"
+                            ? "bg-emerald-50 text-emerald-700"
+                            : record.overtimeStatus === "REJECTED"
+                              ? "bg-red-50 text-red-600"
+                              : "bg-amber-50 text-amber-700"
+                        }`}>
+                          {record.overtime}h&nbsp;·&nbsp;
+                          {record.overtimeStatus === "APPROVED"
+                            ? "Approved"
+                            : record.overtimeStatus === "REJECTED"
+                              ? "Rejected"
+                              : "Pending"}
+                        </span>
+                      ) : (
+                        <span className="text-slate-300">—</span>
+                      )}
                     </td>
                     <td className="px-5 py-3.5 text-right">
                       {record.recordId ? (
@@ -525,6 +574,59 @@ export default function Attendance() {
                 className="w-full bg-slate-50 border border-slate-200 text-slate-800 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400"
               />
             </div>
+
+            {editing.overtime > 0 && (
+              <div className="border border-slate-200 rounded-lg p-3 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                    Overtime — {editing.overtime}h
+                  </span>
+                  {editing.overtimeStatus && (
+                    <span className={`text-[11px] font-medium px-2 py-0.5 rounded ${
+                      editing.overtimeStatus === "APPROVED"
+                        ? "bg-emerald-50 text-emerald-700"
+                        : editing.overtimeStatus === "REJECTED"
+                          ? "bg-red-50 text-red-600"
+                          : "bg-amber-50 text-amber-700"
+                    }`}>
+                      {editing.overtimeStatus === "APPROVED" ? "Approved" : editing.overtimeStatus === "REJECTED" ? "Rejected" : "Pending review"}
+                    </span>
+                  )}
+                </div>
+                <div>
+                  <label className="text-slate-500 text-xs mb-1 block">
+                    Note (optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={editForm.overtimeNote}
+                    onChange={(e) =>
+                      setEditForm((p) => ({ ...p, overtimeNote: e.target.value }))
+                    }
+                    placeholder="Reason for approval or rejection"
+                    className="w-full bg-slate-50 border border-slate-200 text-slate-800 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400"
+                  />
+                </div>
+                {editing.overtimeStatus !== "APPROVED" && editing.overtimeStatus !== "REJECTED" && (
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => void decideOvertime("REJECTED")}
+                      disabled={savingOt}
+                      className="flex-1 py-1.5 text-sm font-medium rounded-lg border border-red-200 text-red-600 hover:bg-red-50 disabled:opacity-50"
+                    >
+                      Reject
+                    </button>
+                    <button
+                      onClick={() => void decideOvertime("APPROVED")}
+                      disabled={savingOt}
+                      className="flex-1 py-1.5 text-sm font-medium rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white disabled:opacity-50"
+                    >
+                      {savingOt ? "Saving…" : "Approve"}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
 
             {editError && (
               <div className="bg-red-50 border border-red-200 text-red-600 text-sm px-3 py-2 rounded-lg">

@@ -252,6 +252,9 @@ export interface EmployeeHistoryResponse {
     overtime: number;
     notes: string | null;
     editedByHr: boolean;
+    overtimeStatus?: "PENDING" | "APPROVED" | "REJECTED" | null;
+    overtimeApprovedBy?: string | null;
+    overtimeNote?: string | null;
   }>;
   leave: Array<{
     id: string;
@@ -330,6 +333,10 @@ export interface AttendanceRecordSummary {
   status: "PRESENT" | "ABSENT" | "LATE" | "HALF_DAY";
   notes?: string | null;
   editedByHr?: boolean;
+  overtimeStatus?: "PENDING" | "APPROVED" | "REJECTED" | null;
+  overtimeApprovedBy?: string | null;
+  overtimeApprovedAt?: string | null;
+  overtimeNote?: string | null;
   employee?: {
     id: string;
     name: string;
@@ -343,6 +350,8 @@ export interface AttendanceUpdatePayload {
   clockOut?: string | null;
   status?: AttendanceRecordSummary["status"];
   notes?: string | null;
+  overtimeStatus?: "APPROVED" | "REJECTED";
+  overtimeNote?: string;
 }
 
 export interface PayrollRecordSummary {
