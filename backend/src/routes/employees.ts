@@ -7,11 +7,12 @@ import { authenticate } from "../middleware/authenticate";
 import { requireRole, requireOrgAccess } from "../middleware/roleGuard";
 import { createAuditLog } from "../lib/audit";
 import { upsertSupabaseAuthUser } from "../lib/supabaseAdmin";
+import { sendTemplate } from "../services/notifications";
 import { uploadSingleFile } from "../middleware/upload";
 import {
   buildStoragePath,
   deleteStorageObject,
-  getAvatarsBucket,
+  getStorageBucket,
   parseStoragePathFromPublicUrl,
   replaceStorageObject,
   sanitizeObjectName,
@@ -37,9 +38,8 @@ function buildAvatarObjectPath(
   fileName: string,
 ): string {
   return buildStoragePath([
-    "orgs",
     orgId,
-    toCamelCaseSegment(employeeName),
+    `${toCamelCaseSegment(employeeName)}-${employeeId.slice(0, 8)}`,
     "avatar",
     employeeId,
     `${Date.now()}-${sanitizeObjectName(fileName)}`,
@@ -52,7 +52,7 @@ function getExistingAvatarPath(employee: {
 }): string | null {
   return (
     employee.avatarPath ??
-    parseStoragePathFromPublicUrl(getAvatarsBucket(), employee.avatarUrl)
+    parseStoragePathFromPublicUrl(getStorageBucket(), employee.avatarUrl)
   );
 }
 
@@ -159,11 +159,9 @@ router.post("/", requireRole("HR_ADMIN"), async (req, res) => {
       Array.isArray(e.meta?.target) &&
       e.meta.target.includes("deviceUserId")
     ) {
-      res
-        .status(409)
-        .json({
-          error: "That device UID is already paired to another employee.",
-        });
+      res.status(409).json({
+        error: "That device UID is already paired to another employee.",
+      });
       return;
     }
     throw e;
@@ -181,11 +179,9 @@ router.post("/", requireRole("HR_ADMIN"), async (req, res) => {
       where: { email: normalizedEmail },
     });
     if (existingUser && existingUser.role !== "EMPLOYEE") {
-      res
-        .status(409)
-        .json({
-          error: "A user with this email already exists under a different role",
-        });
+      res.status(409).json({
+        error: "A user with this email already exists under a different role",
+      });
       return;
     }
 
@@ -223,6 +219,28 @@ router.post("/", requireRole("HR_ADMIN"), async (req, res) => {
           mustResetPassword: true,
         },
       });
+    }
+
+    const frontendUrl =
+      process.env.FRONTEND_URL?.trim().replace(/\/$/, "") ||
+      "http://localhost:5173";
+    const loginUrl = `${frontendUrl}/login`;
+
+    const mailResult = await sendTemplate(
+      "employee-credentials",
+      {
+        employeeName: empData.name,
+        email: normalizedEmail,
+        tempPassword,
+        loginUrl,
+      },
+      { email: normalizedEmail, name: empData.name },
+    );
+
+    if (!mailResult.success) {
+      console.warn(
+        `[employees] employee created but credentials email failed for ${normalizedEmail}: ${mailResult.error ?? "unknown error"}`,
+      );
     }
   }
 
@@ -267,7 +285,7 @@ router.post(
       return;
     }
 
-    const avatarBucket = getAvatarsBucket();
+    const avatarBucket = getStorageBucket();
     const uploaded = await replaceStorageObject({
       bucket: avatarBucket,
       previousPath: getExistingAvatarPath(employee),
@@ -415,11 +433,9 @@ router.patch("/:id", requireRole("HR_ADMIN"), async (req, res) => {
       Array.isArray(e.meta?.target) &&
       e.meta.target.includes("deviceUserId")
     ) {
-      res
-        .status(409)
-        .json({
-          error: "That device UID is already paired to another employee.",
-        });
+      res.status(409).json({
+        error: "That device UID is already paired to another employee.",
+      });
       return;
     }
     throw e;

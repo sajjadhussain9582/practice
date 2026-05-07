@@ -7,7 +7,7 @@ import prisma from "../lib/prisma";
 import {
   buildStoragePath,
   deleteStorageObject,
-  getDocumentsBucket,
+  getStorageBucket,
   parseStoragePathFromPublicUrl,
   replaceStorageObject,
   sanitizeObjectName,
@@ -29,6 +29,10 @@ const documentCategorySchema = z.enum([
   "REVIEWS",
   "POLICIES",
 ]);
+
+const employeeAllowedUploadCategories = new Set<
+  z.infer<typeof documentCategorySchema>
+>(["IDENTITY", "TAX_FORMS", "LEGAL"]);
 
 const optionalMultipartString = () =>
   z.preprocess(
@@ -68,14 +72,16 @@ function resolveDocumentType(fileName: string, mimeType?: string): string {
 
 function buildDocumentObjectPath(
   orgId: string,
-  employeeName: string | null,
+  employee: { name: string; id: string } | null,
   documentId: string,
   fileName: string,
 ): string {
+  const folder = employee
+    ? `${toCamelCaseSegment(employee.name)}-${employee.id.slice(0, 8)}`
+    : "sharedDocuments";
   return buildStoragePath([
-    "orgs",
     orgId,
-    employeeName ? toCamelCaseSegment(employeeName) : "sharedDocuments",
+    folder,
     "documents",
     documentId,
     `${Date.now()}-${sanitizeObjectName(fileName)}`,
@@ -88,7 +94,7 @@ function getExistingDocumentPath(document: {
 }): string | null {
   return (
     document.filePath ??
-    parseStoragePathFromPublicUrl(getDocumentsBucket(), document.fileUrl)
+    parseStoragePathFromPublicUrl(getStorageBucket(), document.fileUrl)
   );
 }
 
@@ -138,10 +144,10 @@ router.get("/", requireRole("HR_ADMIN", "EMPLOYEE"), async (req, res) => {
   res.json(documents.map(toDocumentResponse));
 });
 
-// ─── Upload document (HR Admin) ───────────────────────────────────────────────
+// ─── Upload document (HR Admin / Employee self-upload) ───────────────────────
 router.post(
   "/",
-  requireRole("HR_ADMIN"),
+  requireRole("HR_ADMIN", "EMPLOYEE"),
   uploadSingleFile({ fieldName: "file" }),
   async (req, res) => {
     const parsed = createDocumentSchema.safeParse(req.body);
@@ -155,12 +161,35 @@ router.post(
       return;
     }
 
-    let assignedEmployee: Awaited<ReturnType<typeof ensureEmployeeBelongsToOrg>> | null = null;
+    let assignedEmployee: Awaited<
+      ReturnType<typeof ensureEmployeeBelongsToOrg>
+    > | null = null;
+    const effectiveEmployeeId =
+      req.user.role === "EMPLOYEE"
+        ? req.user.employeeId
+        : parsed.data.employeeId;
 
-    if (parsed.data.employeeId) {
+    if (req.user.role === "EMPLOYEE") {
+      if (!effectiveEmployeeId) {
+        res
+          .status(403)
+          .json({ error: "Employee account is not linked to a profile" });
+        return;
+      }
+
+      if (!employeeAllowedUploadCategories.has(parsed.data.category)) {
+        res.status(403).json({
+          error:
+            "Employees can only upload Identity, Tax Forms, or Legal documents.",
+        });
+        return;
+      }
+    }
+
+    if (effectiveEmployeeId) {
       assignedEmployee = await ensureEmployeeBelongsToOrg(
         req.user.orgId!,
-        parsed.data.employeeId,
+        effectiveEmployeeId,
       );
       if (!assignedEmployee) {
         res.status(404).json({ error: "Employee not found" });
@@ -169,10 +198,10 @@ router.post(
     }
 
     const documentId = randomUUID();
-    const bucket = getDocumentsBucket();
+    const bucket = getStorageBucket();
     const objectPath = buildDocumentObjectPath(
       req.user.orgId!,
-      assignedEmployee?.name ?? null,
+      assignedEmployee ?? null,
       documentId,
       req.file.originalname,
     );
@@ -190,7 +219,7 @@ router.post(
           id: documentId,
           name: parsed.data.name,
           category: parsed.data.category,
-          employeeId: parsed.data.employeeId,
+          employeeId: effectiveEmployeeId,
           orgId: req.user.orgId!,
           uploadedBy: req.user.email,
           fileUrl: uploaded.publicUrl,
@@ -247,7 +276,9 @@ router.patch(
       return;
     }
 
-    let assignedEmployee: Awaited<ReturnType<typeof ensureEmployeeBelongsToOrg>> | null = null;
+    let assignedEmployee: Awaited<
+      ReturnType<typeof ensureEmployeeBelongsToOrg>
+    > | null = null;
 
     if (typeof parsed.data.employeeId === "string") {
       assignedEmployee = await ensureEmployeeBelongsToOrg(
@@ -267,7 +298,7 @@ router.patch(
       );
     }
 
-    const bucket = getDocumentsBucket();
+    const bucket = getStorageBucket();
     let nextFileUrl = document.fileUrl;
     let nextFilePath =
       (document as typeof document & { filePath?: string | null }).filePath ??
@@ -282,7 +313,7 @@ router.patch(
         previousPath: getExistingDocumentPath(document),
         nextPath: buildDocumentObjectPath(
           req.user.orgId!,
-          parsed.data.employeeId === null ? null : (assignedEmployee?.name ?? null),
+          parsed.data.employeeId === null ? null : assignedEmployee,
           document.id,
           req.file.originalname,
         ),
@@ -371,7 +402,7 @@ router.delete("/:id", requireRole("HR_ADMIN"), async (req, res) => {
 
   const existingPath = getExistingDocumentPath(document);
   if (existingPath) {
-    await deleteStorageObject(getDocumentsBucket(), existingPath);
+    await deleteStorageObject(getStorageBucket(), existingPath);
   }
 
   await prisma.document.delete({ where: { id: documentId } });
