@@ -23,6 +23,7 @@ import {
   Pencil,
   ScanEye,
   Camera,
+  Check,
   X,
 } from "lucide-react";
 import {
@@ -44,16 +45,11 @@ import {
 import { Sheet, SheetBody, SheetContent } from "../components/ui/sheet";
 import { useAuth } from "../context/useAuth";
 import { useToast } from "../components/Toast";
-
-const departments = [
-  "All Departments",
-  "Engineering",
-  "Design",
-  "HR",
-  "Marketing",
-  "Finance",
-  "Sales",
-];
+import {
+  ALL_DEPARTMENTS_OPTION,
+  DEPARTMENT_OPTIONS,
+  EMPLOYEE_DEPARTMENT_OPTIONS,
+} from "../constants/departments";
 
 type StatusKey = EmployeeRecord["status"];
 const statusLabel: Record<StatusKey, "Active" | "Inactive" | "On Leave"> = {
@@ -208,7 +204,7 @@ function ActionsMenu({
             }}
             className="w-full px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 inline-flex items-center gap-2"
           >
-            <History size={14} /> View History
+            <History size={14} /> View Record
           </button>
           <button
             onClick={() => {
@@ -245,7 +241,7 @@ const initialAddForm: AddFormState = {
   name: "",
   email: "",
   phone: "",
-  department: "Engineering",
+  department: EMPLOYEE_DEPARTMENT_OPTIONS[0],
   role: "",
   location: "",
   salary: "",
@@ -347,7 +343,7 @@ function AddEmployeeFields({
           label="Department"
           value={form.department}
           onChange={(v) => update("department", v)}
-          options={departments.filter((d) => d !== "All Departments")}
+          options={EMPLOYEE_DEPARTMENT_OPTIONS}
         />
         <Input
           label="Role"
@@ -595,7 +591,7 @@ function EditEmployeeFields({
           label="Department"
           value={form.department}
           onChange={(v) => update("department", v)}
-          options={departments.filter((d) => d !== "All Departments")}
+          options={EMPLOYEE_DEPARTMENT_OPTIONS}
         />
         <Input
           label="Role"
@@ -795,31 +791,38 @@ function EmployeeAvatarEditor({
   return (
     <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
       <div className="flex items-center gap-4">
-        {displayImage ? (
-          <img
-            src={displayImage}
-            alt={employee.name}
-            className="h-16 w-16 rounded-full border border-slate-200 object-cover"
-          />
-        ) : (
-          <div className="flex h-16 w-16 items-center justify-center rounded-full bg-teal-100 text-lg font-bold text-teal-700">
-            {displayInitials}
-          </div>
-        )}
+        <div className="relative h-16 w-16 shrink-0">
+          {displayImage ? (
+            <img
+              src={displayImage}
+              alt={employee.name}
+              className="h-16 w-16 rounded-full border border-slate-200 object-cover"
+            />
+          ) : (
+            <div className="flex h-16 w-16 items-center justify-center rounded-full bg-teal-100 text-lg font-bold text-teal-700">
+              {displayInitials}
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={onChoose}
+            className="absolute bottom-0 right-0 inline-flex h-7 w-7 items-center justify-center rounded-full border border-white bg-slate-900 text-white shadow-sm transition hover:bg-slate-700"
+            aria-label="Choose profile photo"
+          >
+            <Camera size={13} />
+          </button>
+        </div>
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium text-slate-700">Profile photo</p>
           <p className="mt-0.5 text-xs text-slate-400">
             Upload a square image for the cleanest employee avatar.
           </p>
+          {pendingFile ? (
+            <p className="mt-1 truncate text-xs text-slate-500">
+              {pendingFile.name}
+            </p>
+          ) : null}
         </div>
-        <button
-          type="button"
-          onClick={onChoose}
-          className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:border-teal-300 hover:text-teal-700"
-        >
-          <Camera size={14} />
-          {employee.avatarUrl || pendingFile ? "Change" : "Upload"}
-        </button>
       </div>
 
       {pendingFile && (
@@ -836,27 +839,34 @@ function EmployeeAvatarEditor({
               <p className="truncate text-sm font-medium text-slate-700">
                 {pendingFile.name}
               </p>
-              <p className="text-xs text-slate-400">Ready to replace current avatar</p>
+              <p className="text-xs text-slate-400">
+                Ready to replace current avatar
+              </p>
             </div>
             <button
               type="button"
+              onClick={onUpload}
+              disabled={uploading}
+              className="rounded-full p-1 text-emerald-600 hover:bg-emerald-100 hover:text-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+              aria-label="Upload selected avatar"
+            >
+              <Check size={14} />
+            </button>
+            <button
+              type="button"
               onClick={onClear}
-              className="rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              disabled={uploading}
+              className="rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
               aria-label="Remove selected avatar"
             >
               <X size={14} />
             </button>
           </div>
-          <div className="mt-3 flex justify-end">
-            <button
-              type="button"
-              onClick={onUpload}
-              disabled={uploading}
-              className="rounded-lg bg-teal-500 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-600 disabled:opacity-60"
-            >
-              {uploading ? "Uploading..." : "Save photo"}
-            </button>
-          </div>
+          <p className="mt-2 text-xs text-slate-400">
+            {uploading
+              ? "Uploading..."
+              : "Use check to upload or cross to cancel"}
+          </p>
         </div>
       )}
     </div>
@@ -873,7 +883,7 @@ export default function Employees() {
 
   const [rows, setRows] = useState<EmployeeRecord[]>([]);
   const [search, setSearch] = useState("");
-  const [dept, setDept] = useState("All Departments");
+  const [dept, setDept] = useState<string>(ALL_DEPARTMENTS_OPTION);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -886,7 +896,9 @@ export default function Employees() {
   const [addAvatarFile, setAddAvatarFile] = useState<File | null>(null);
   const [addAvatarPreview, setAddAvatarPreview] = useState<string | null>(null);
   const [editAvatarFile, setEditAvatarFile] = useState<File | null>(null);
-  const [editAvatarPreview, setEditAvatarPreview] = useState<string | null>(null);
+  const [editAvatarPreview, setEditAvatarPreview] = useState<string | null>(
+    null,
+  );
   const [avatarSaving, setAvatarSaving] = useState(false);
 
   // Forms
@@ -913,7 +925,7 @@ export default function Employees() {
     try {
       setLoading(true);
       const data = await employeeApi.list(
-        dept === "All Departments" ? undefined : { department: dept },
+        dept === ALL_DEPARTMENTS_OPTION ? undefined : { department: dept },
       );
       setRows(data);
     } catch (err) {
@@ -999,7 +1011,8 @@ export default function Employees() {
       const matchSearch =
         emp.name.toLowerCase().includes(search.toLowerCase()) ||
         emp.email.toLowerCase().includes(search.toLowerCase());
-      const matchDept = dept === "All Departments" || emp.department === dept;
+      const matchDept =
+        dept === ALL_DEPARTMENTS_OPTION || emp.department === dept;
       return matchSearch && matchDept;
     });
   }, [rows, search, dept, isOverlayOpen]);
@@ -1041,7 +1054,12 @@ export default function Employees() {
       if (addAvatarFile) {
         await employeeApi.uploadAvatar(created.id, addAvatarFile);
       }
-      toast(addAvatarFile ? "Employee added with profile photo." : "Employee added.", "success");
+      toast(
+        addAvatarFile
+          ? "Employee added with profile photo."
+          : "Employee added.",
+        "success",
+      );
       setAddForm(initialAddForm);
       setAddAvatarFile(null);
       if (addAvatarInputRef.current) {
@@ -1076,7 +1094,10 @@ export default function Employees() {
 
     try {
       setAvatarSaving(true);
-      const updated = await employeeApi.uploadAvatar(editing.id, editAvatarFile);
+      const updated = await employeeApi.uploadAvatar(
+        editing.id,
+        editAvatarFile,
+      );
       setEditing(updated);
       setViewing((current) => (current?.id === updated.id ? updated : current));
       setRows((current) =>
@@ -1173,7 +1194,7 @@ export default function Employees() {
     <PageWrapper>
       <PageHeader
         title="Employee Directory"
-        subtitle={`${filtered.length} employees across ${dept === "All Departments" ? "all departments" : dept}`}
+        subtitle={`${filtered.length} employees across ${dept === ALL_DEPARTMENTS_OPTION ? "all departments" : dept}`}
         searchPlaceholder={
           isOverlayOpen ? undefined : "Search by name or email..."
         }
@@ -1185,7 +1206,7 @@ export default function Employees() {
           onChange={(e) => setDept(e.target.value)}
           className="bg-white border border-slate-200 text-slate-700 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500/30 shadow-sm"
         >
-          {departments.map((d) => (
+          {DEPARTMENT_OPTIONS.map((d) => (
             <option key={d}>{d}</option>
           ))}
         </select>
@@ -1379,7 +1400,9 @@ export default function Employees() {
           type="file"
           accept="image/*"
           className="hidden"
-          onChange={(event) => setAddAvatarFile(event.target.files?.[0] ?? null)}
+          onChange={(event) =>
+            setAddAvatarFile(event.target.files?.[0] ?? null)
+          }
         />
         <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
           <div className="flex items-center gap-4">
@@ -1395,12 +1418,17 @@ export default function Employees() {
               </div>
             )}
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium text-slate-700">Profile photo</p>
+              <p className="text-sm font-medium text-slate-700">
+                Profile photo
+              </p>
               <p className="mt-0.5 text-xs text-slate-400">
-                Optional now. If you choose one, it uploads right after the employee is created.
+                Optional now. If you choose one, it uploads right after the
+                employee is created.
               </p>
               {addAvatarFile && (
-                <p className="mt-1 truncate text-xs text-slate-500">{addAvatarFile.name}</p>
+                <p className="mt-1 truncate text-xs text-slate-500">
+                  {addAvatarFile.name}
+                </p>
               )}
             </div>
             <div className="flex items-center gap-2">
@@ -1516,7 +1544,9 @@ export default function Employees() {
                 />
                 <EditEmployeeFields
                   form={editForm}
-                  setForm={setEditForm as Dispatch<SetStateAction<EditFormState>>}
+                  setForm={
+                    setEditForm as Dispatch<SetStateAction<EditFormState>>
+                  }
                   deviceList={deviceList}
                   deviceUsers={deviceUsers}
                   deviceUsersLoading={deviceUsersLoading}

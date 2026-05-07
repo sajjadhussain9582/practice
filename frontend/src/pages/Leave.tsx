@@ -4,6 +4,7 @@ import {
   StatCard,
   Badge,
   Avatar,
+  Modal,
   PageHeader,
   PageWrapper,
 } from "../components/ui";
@@ -34,6 +35,7 @@ type LeaveRow = {
   rawEndDate: string;
   days: number;
   reason: string;
+  reviewNote: string | null;
   status: "Approved" | "Pending" | "Rejected";
 };
 
@@ -67,6 +69,11 @@ export default function Leave() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actionId, setActionId] = useState<string | null>(null);
+  const [rejectingRequest, setRejectingRequest] = useState<LeaveRow | null>(
+    null,
+  );
+  const [rejectNote, setRejectNote] = useState("");
+  const [rejectSubmitting, setRejectSubmitting] = useState(false);
 
   const loadLeaveData = useCallback(async () => {
     setLoading(true);
@@ -94,6 +101,7 @@ export default function Leave() {
           rawEndDate: request.endDate,
           days: Number(request.days ?? 0),
           reason: request.reason ?? "—",
+          reviewNote: request.reviewNote ?? null,
           status: leaveStatusLabel(request.status),
         })),
       );
@@ -123,7 +131,8 @@ export default function Leave() {
         query.length === 0 ||
         request.employeeName.toLowerCase().includes(query) ||
         request.type.toLowerCase().includes(query) ||
-        request.reason.toLowerCase().includes(query);
+        request.reason.toLowerCase().includes(query) ||
+        (request.reviewNote ?? "").toLowerCase().includes(query);
       const matchStatus =
         statusFilter === "All Statuses" || request.status === statusFilter;
       return matchSearch && matchStatus;
@@ -183,16 +192,31 @@ export default function Leave() {
     }
   }
 
-  async function handleReject(id: string) {
-    setActionId(id);
+  function handleRejectClick(request: LeaveRow) {
+    setRejectingRequest(request);
+    setRejectNote(request.reviewNote ?? "");
+  }
+
+  async function handleRejectConfirm() {
+    if (!rejectingRequest) return;
+
+    const note = rejectNote.trim();
+    setRejectSubmitting(true);
+    setActionId(rejectingRequest.id);
     try {
-      await leave.reject(id);
+      await leave.reject(
+        rejectingRequest.id,
+        note.length > 0 ? note : undefined,
+      );
       await loadLeaveData();
+      setRejectingRequest(null);
+      setRejectNote("");
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to reject leave request.",
       );
     } finally {
+      setRejectSubmitting(false);
       setActionId(null);
     }
   }
@@ -311,7 +335,7 @@ export default function Leave() {
 
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px]">
+          <table className="w-full min-w-190">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50">
                 {[
@@ -320,6 +344,7 @@ export default function Leave() {
                   "Duration",
                   "Days",
                   "Reason",
+                  "Rejection Reason",
                   "Status",
                   "Actions",
                 ].map((heading) => (
@@ -336,7 +361,7 @@ export default function Leave() {
               {loading ? (
                 <tr>
                   <td
-                    colSpan={7}
+                    colSpan={8}
                     className="px-5 py-8 text-sm text-slate-500 text-center"
                   >
                     Loading leave requests...
@@ -345,7 +370,7 @@ export default function Leave() {
               ) : requests.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={7}
+                    colSpan={8}
                     className="px-5 py-8 text-sm text-slate-500 text-center"
                   >
                     No leave requests yet for this organization.
@@ -354,7 +379,7 @@ export default function Leave() {
               ) : filteredRequests.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={7}
+                    colSpan={8}
                     className="px-5 py-8 text-sm text-slate-500 text-center"
                   >
                     No leave requests match your current search/filter.
@@ -381,8 +406,13 @@ export default function Leave() {
                     <td className="px-5 py-3.5 text-slate-700 text-sm font-medium">
                       {request.days}
                     </td>
-                    <td className="px-5 py-3.5 text-slate-500 text-sm max-w-[220px] truncate">
+                    <td className="px-5 py-3.5 text-slate-500 text-sm max-w-55 truncate">
                       {request.reason}
+                    </td>
+                    <td className="px-5 py-3.5 text-slate-500 text-sm max-w-60 truncate">
+                      {request.status === "Rejected"
+                        ? request.reviewNote?.trim() || "—"
+                        : "—"}
                     </td>
                     <td className="px-5 py-3.5">
                       <Badge status={request.status} />
@@ -398,7 +428,7 @@ export default function Leave() {
                             <Check size={14} />
                           </button>
                           <button
-                            onClick={() => void handleReject(request.id)}
+                            onClick={() => handleRejectClick(request)}
                             disabled={actionId === request.id}
                             className="w-8 h-8 rounded-full bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 disabled:opacity-60 flex items-center justify-center"
                           >
@@ -416,6 +446,69 @@ export default function Leave() {
           </table>
         </div>
       </div>
+
+      <Modal
+        isOpen={Boolean(rejectingRequest)}
+        onClose={() => {
+          if (rejectSubmitting) return;
+          setRejectingRequest(null);
+          setRejectNote("");
+        }}
+        title="Reject Leave Request"
+      >
+        <div className="space-y-4">
+          <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+            This action will mark the request as rejected.
+          </div>
+          <div>
+            <p className="text-sm text-slate-700 font-medium">
+              {rejectingRequest?.employeeName}
+            </p>
+            <p className="text-xs text-slate-400 mt-0.5">
+              {rejectingRequest?.type} • {rejectingRequest?.startDate} -{" "}
+              {rejectingRequest?.endDate}
+            </p>
+          </div>
+          <div>
+            <label className="block text-slate-600 text-sm font-medium mb-1.5">
+              Rejection Reason{" "}
+              <span className="text-slate-400">(optional)</span>
+            </label>
+            <textarea
+              rows={4}
+              value={rejectNote}
+              onChange={(event) => setRejectNote(event.target.value)}
+              placeholder="Add a reason for the employee (optional)..."
+              className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 text-slate-800 text-sm rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-300 resize-none"
+              maxLength={500}
+            />
+            <p className="mt-1 text-[11px] text-slate-400">
+              {rejectNote.length}/500
+            </p>
+          </div>
+          <div className="flex gap-3 pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                setRejectingRequest(null);
+                setRejectNote("");
+              }}
+              disabled={rejectSubmitting}
+              className="flex-1 py-2.5 border border-slate-200 text-slate-600 text-sm font-medium rounded-lg hover:bg-slate-50 disabled:opacity-60"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleRejectConfirm()}
+              disabled={rejectSubmitting}
+              className="flex-1 py-2.5 bg-red-500 hover:bg-red-600 text-white text-sm font-semibold rounded-lg disabled:opacity-60"
+            >
+              {rejectSubmitting ? "Rejecting..." : "Reject Request"}
+            </button>
+          </div>
+        </div>
+      </Modal>
     </PageWrapper>
   );
 }

@@ -1,13 +1,38 @@
 import { useEffect, useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
-import { ArrowLeft } from "lucide-react";
+import { useParams, useNavigate, useSearchParams } from "react-router-dom";
+import {
+  ArrowLeft,
+  Download,
+  FileText,
+  Pencil,
+  Trash2,
+  Upload,
+} from "lucide-react";
 import {
   employees as employeeApi,
+  documents,
+  type DocumentRecord,
   type EmployeeHistoryResponse,
 } from "../lib/api";
-import { Badge, PageWrapper } from "../components/ui";
+import { Badge, Modal, PageWrapper } from "../components/ui";
+import { useAuth } from "../context/useAuth";
+import { useToast } from "../components/Toast";
+import { docCategoryLabel } from "../lib/employeeAdapters";
+import { downloadFromUrl } from "../lib/download";
 
-type Tab = "monthly" | "attendance" | "leave" | "payroll";
+type Tab = "monthly" | "attendance" | "leave" | "payroll" | "documents";
+
+const documentCategoryOptions: Array<{
+  value: DocumentRecord["category"];
+  label: string;
+}> = [
+  { value: "CONTRACTS", label: "Contracts" },
+  { value: "TAX_FORMS", label: "Tax Forms" },
+  { value: "IDENTITY", label: "Identity" },
+  { value: "LEGAL", label: "Legal" },
+  { value: "REVIEWS", label: "Reviews" },
+  { value: "POLICIES", label: "Policies" },
+];
 
 const statusLabel: Record<
   "ACTIVE" | "INACTIVE" | "ON_LEAVE",
@@ -76,6 +101,14 @@ function fmtRangeDate(key: string): string {
   });
 }
 
+function formatFileSize(size: string | number | null | undefined): string {
+  const bytes = typeof size === "number" ? size : Number(size);
+  if (!Number.isFinite(bytes) || bytes <= 0) return "—";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 function buildDateRange(fromDate: string, toDate: string): string[] {
   const keys: string[] = [];
   const current = new Date(`${fromDate}T00:00:00`);
@@ -132,7 +165,13 @@ function TabButton({
 export default function EmployeeHistory() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const { user } = useAuth();
+  const toast = useToast();
+  const canManageDocuments = user?.role === "HR_ADMIN";
+
   const [data, setData] = useState<EmployeeHistoryResponse | null>(null);
+  const [employeeDocs, setEmployeeDocs] = useState<DocumentRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [tab, setTab] = useState<Tab>("monthly");
@@ -140,19 +179,61 @@ export default function EmployeeHistory() {
   const [statusFilter, setStatusFilter] = useState("All Statuses");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
+  const [docSaving, setDocSaving] = useState(false);
+  const [showUploadDoc, setShowUploadDoc] = useState(false);
+  const [editingDoc, setEditingDoc] = useState<DocumentRecord | null>(null);
+  const [deletingDoc, setDeletingDoc] = useState<DocumentRecord | null>(null);
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  const [docUploadForm, setDocUploadForm] = useState<{
+    name: string;
+    category: DocumentRecord["category"];
+    file: File | null;
+  }>({
+    name: "",
+    category: "CONTRACTS",
+    file: null,
+  });
+  const [docEditForm, setDocEditForm] = useState<{
+    name: string;
+    category: DocumentRecord["category"];
+    file: File | null;
+  }>({
+    name: "",
+    category: "CONTRACTS",
+    file: null,
+  });
+
+  useEffect(() => {
+    const requestedTab = searchParams.get("tab");
+    if (requestedTab === "documents" && canManageDocuments) {
+      setTab("documents");
+    }
+  }, [canManageDocuments, searchParams]);
+
+  async function refreshDocuments(employeeId: string) {
+    const docs = await documents.list({ employeeId });
+    setEmployeeDocs(docs);
+  }
 
   useEffect(() => {
     if (!id) return;
     setLoading(true);
     setError("");
-    employeeApi
-      .history(id)
-      .then(setData)
+    Promise.all([
+      employeeApi.history(id),
+      canManageDocuments
+        ? documents.list({ employeeId: id })
+        : Promise.resolve([]),
+    ])
+      .then(([historyData, docs]) => {
+        setData(historyData);
+        setEmployeeDocs(docs as DocumentRecord[]);
+      })
       .catch((err: unknown) =>
         setError(err instanceof Error ? err.message : "Failed to load"),
       )
       .finally(() => setLoading(false));
-  }, [id]);
+  }, [canManageDocuments, id]);
 
   useEffect(() => {
     setStatusFilter("All Statuses");
@@ -224,6 +305,18 @@ export default function EmployeeHistory() {
     return matchSearch && matchStatus;
   });
 
+  const filteredDocuments = employeeDocs.filter((doc) => {
+    const category = docCategoryLabel(doc.category);
+    return (
+      query.length === 0 ||
+      doc.name.toLowerCase().includes(query) ||
+      category.toLowerCase().includes(query) ||
+      String(doc.uploadedBy ?? "")
+        .toLowerCase()
+        .includes(query)
+    );
+  });
+
   const attendanceByDate = attendance.reduce<
     Record<string, (typeof attendance)[number]>
   >((acc, row) => {
@@ -265,6 +358,9 @@ export default function EmployeeHistory() {
         ? ["All Statuses", "PENDING", "APPROVED", "REJECTED"]
         : ["All Statuses", "PENDING", "PROCESSED", "FAILED"];
 
+  const showStatusFilter =
+    tab === "attendance" || tab === "leave" || tab === "payroll";
+
   const activeCount =
     tab === "monthly"
       ? dayRows.length
@@ -272,7 +368,120 @@ export default function EmployeeHistory() {
         ? filteredAttendance.length
         : tab === "leave"
           ? filteredLeave.length
-          : filteredPayroll.length;
+          : tab === "payroll"
+            ? filteredPayroll.length
+            : filteredDocuments.length;
+
+  function resetUploadDocumentForm() {
+    setDocUploadForm({
+      name: "",
+      category: "CONTRACTS",
+      file: null,
+    });
+  }
+
+  function openEditDocument(doc: DocumentRecord) {
+    setEditingDoc(doc);
+    setDocEditForm({
+      name: doc.name,
+      category: doc.category,
+      file: null,
+    });
+  }
+
+  async function handleUploadDocument() {
+    if (!id || !docUploadForm.name.trim() || !docUploadForm.file) {
+      toast("Document name and file are required.", "error");
+      return;
+    }
+
+    try {
+      setDocSaving(true);
+      await documents.upload({
+        name: docUploadForm.name.trim(),
+        category: docUploadForm.category,
+        employeeId: id,
+        file: docUploadForm.file,
+      });
+      await refreshDocuments(id);
+      setShowUploadDoc(false);
+      resetUploadDocumentForm();
+      toast("Document uploaded.", "success");
+    } catch (err) {
+      toast(
+        err instanceof Error ? err.message : "Failed to upload document",
+        "error",
+      );
+    } finally {
+      setDocSaving(false);
+    }
+  }
+
+  async function handleUpdateDocument() {
+    if (!id || !editingDoc || !docEditForm.name.trim()) {
+      toast("Document name is required.", "error");
+      return;
+    }
+
+    try {
+      setDocSaving(true);
+      await documents.update(editingDoc.id, {
+        name: docEditForm.name.trim(),
+        category: docEditForm.category,
+        file: docEditForm.file ?? undefined,
+      });
+      await refreshDocuments(id);
+      setEditingDoc(null);
+      toast("Document updated.", "success");
+    } catch (err) {
+      toast(
+        err instanceof Error ? err.message : "Failed to update document",
+        "error",
+      );
+    } finally {
+      setDocSaving(false);
+    }
+  }
+
+  async function handleDeleteDocument(doc: DocumentRecord) {
+    if (!id) return;
+
+    try {
+      setDocSaving(true);
+      await documents.delete(doc.id);
+      await refreshDocuments(id);
+      if (editingDoc?.id === doc.id) {
+        setEditingDoc(null);
+      }
+      setDeletingDoc(null);
+      setDeleteConfirmText("");
+      toast("Document deleted.", "success");
+    } catch (err) {
+      toast(
+        err instanceof Error ? err.message : "Failed to delete document",
+        "error",
+      );
+    } finally {
+      setDocSaving(false);
+    }
+  }
+
+  async function handleDownloadDocument(doc: DocumentRecord) {
+    const sourceUrl = doc.url ?? doc.fileUrl;
+    if (!sourceUrl) {
+      toast("No file URL is available for this document.", "error");
+      return;
+    }
+
+    try {
+      await downloadFromUrl(sourceUrl, doc.name);
+    } catch (err) {
+      toast(
+        err instanceof Error ? err.message : "Failed to download document",
+        "error",
+      );
+    }
+  }
 
   if (!data || !employee) return null;
 
@@ -289,7 +498,7 @@ export default function EmployeeHistory() {
       {/* Header card */}
       <div className="bg-white border border-slate-200 rounded-xl p-6 mb-6 shadow-sm">
         <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-          <div className="w-14 h-14 rounded-full bg-teal-100 flex items-center justify-center flex-shrink-0 text-teal-700 text-xl font-bold">
+          <div className="w-14 h-14 rounded-full bg-teal-100 flex items-center justify-center shrink-0 text-teal-700 text-xl font-bold">
             {employee.name
               .split(" ")
               .map((n) => n[0])
@@ -381,47 +590,70 @@ export default function EmployeeHistory() {
         <TabButton active={tab === "payroll"} onClick={() => setTab("payroll")}>
           Payroll ({payroll.length})
         </TabButton>
+        {canManageDocuments && (
+          <TabButton
+            active={tab === "documents"}
+            onClick={() => setTab("documents")}
+          >
+            Documents ({employeeDocs.length})
+          </TabButton>
+        )}
       </div>
 
       {tab !== "monthly" && (
         <div className="mb-4 flex flex-wrap items-center gap-2">
-          <div className="relative">
-            <input
-              type="text"
-              placeholder={
-                tab === "attendance"
-                  ? "Search date, status, or notes..."
-                  : tab === "leave"
-                    ? "Search leave type, reason, or dates..."
-                    : "Search month or payroll values..."
-              }
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              className="bg-white border border-slate-200 text-slate-700 placeholder-slate-400 text-sm rounded-lg px-4 py-2 w-64 pr-8 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400 shadow-sm"
-            />
-            {search && (
+          <span className="whitespace-nowrap text-xs text-slate-500">
+            {activeCount} records in view
+          </span>
+          <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
+            <div className="relative">
+              <input
+                type="text"
+                placeholder={
+                  tab === "attendance"
+                    ? "Search date, status, or notes..."
+                    : tab === "leave"
+                      ? "Search leave type, reason, or dates..."
+                      : tab === "payroll"
+                        ? "Search month or payroll values..."
+                        : "Search document name, category, or uploader..."
+                }
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                className="bg-white border border-slate-200 text-slate-700 placeholder-slate-400 text-sm rounded-lg px-4 py-2 w-64 pr-8 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400 shadow-sm"
+              />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch("")}
+                  aria-label="Clear search"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-base leading-none"
+                >
+                  ×
+                </button>
+              )}
+            </div>
+            {showStatusFilter && (
+              <select
+                value={statusFilter}
+                onChange={(event) => setStatusFilter(event.target.value)}
+                className="bg-white border border-slate-200 text-slate-700 text-sm rounded-lg px-3 py-2 focus:outline-none shadow-sm"
+              >
+                {currentStatusOptions.map((value) => (
+                  <option key={value}>{value}</option>
+                ))}
+              </select>
+            )}
+            {tab === "documents" && canManageDocuments && (
               <button
                 type="button"
-                onClick={() => setSearch("")}
-                aria-label="Clear search"
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-base leading-none"
+                onClick={() => setShowUploadDoc(true)}
+                className="inline-flex items-center gap-2 rounded-lg bg-teal-500 px-3 py-2 text-sm font-medium text-white hover:bg-teal-600"
               >
-                ×
+                <Upload size={14} /> Upload Document
               </button>
             )}
           </div>
-          <select
-            value={statusFilter}
-            onChange={(event) => setStatusFilter(event.target.value)}
-            className="bg-white border border-slate-200 text-slate-700 text-sm rounded-lg px-3 py-2 focus:outline-none shadow-sm"
-          >
-            {currentStatusOptions.map((value) => (
-              <option key={value}>{value}</option>
-            ))}
-          </select>
-          <span className="text-xs text-slate-500">
-            {activeCount} records in view
-          </span>
         </div>
       )}
 
@@ -429,41 +661,43 @@ export default function EmployeeHistory() {
         <div className="space-y-4 mb-4">
           <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
             <div className="flex flex-wrap items-end gap-3">
-              <div>
-                <label className="text-xs font-semibold text-slate-600 block mb-1">
-                  From Date
-                </label>
-                <input
-                  type="date"
-                  value={fromDate}
-                  onChange={(event) => setFromDate(event.target.value)}
-                  className="bg-white border border-slate-200 text-slate-700 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400 shadow-sm"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-slate-600 block mb-1">
-                  To Date
-                </label>
-                <input
-                  type="date"
-                  value={toDate}
-                  onChange={(event) => setToDate(event.target.value)}
-                  className="bg-white border border-slate-200 text-slate-700 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400 shadow-sm"
-                />
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setFromDate("");
-                  setToDate("");
-                }}
-                className="text-xs text-slate-500 hover:text-slate-700 font-medium px-3 py-2"
-              >
-                Clear
-              </button>
-              <span className="text-xs text-slate-500 ml-auto">
+              <span className="text-xs text-slate-500">
                 {activeCount} days in view
               </span>
+              <div className="ml-auto flex flex-wrap items-end gap-3">
+                <div>
+                  <label className="text-xs font-semibold text-slate-600 block mb-1">
+                    From Date
+                  </label>
+                  <input
+                    type="date"
+                    value={fromDate}
+                    onChange={(event) => setFromDate(event.target.value)}
+                    className="bg-white border border-slate-200 text-slate-700 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400 shadow-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-600 block mb-1">
+                    To Date
+                  </label>
+                  <input
+                    type="date"
+                    value={toDate}
+                    onChange={(event) => setToDate(event.target.value)}
+                    className="bg-white border border-slate-200 text-slate-700 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400 shadow-sm"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFromDate("");
+                    setToDate("");
+                  }}
+                  className="text-xs text-slate-500 hover:text-slate-700 font-medium px-3 py-2"
+                >
+                  Clear
+                </button>
+              </div>
             </div>
           </div>
 
@@ -492,7 +726,7 @@ export default function EmployeeHistory() {
                         background: `conic-gradient(#14b8a6 ${progress}%, #e2e8f0 ${progress}% 100%)`,
                       }}
                     >
-                      <div className="absolute inset-[5px] rounded-full bg-white flex items-center justify-center text-[10px] font-semibold text-slate-700">
+                      <div className="absolute inset-1.25 rounded-full bg-white flex items-center justify-center text-[10px] font-semibold text-slate-700">
                         {progress}%
                       </div>
                     </div>
@@ -621,7 +855,7 @@ export default function EmployeeHistory() {
                       <td className="px-4 py-3 text-sm text-slate-600">
                         {r.overtime > 0 ? `${r.overtime}h` : "—"}
                       </td>
-                      <td className="px-4 py-3 text-sm text-slate-500 max-w-[180px] truncate">
+                      <td className="px-4 py-3 text-sm text-slate-500 max-w-45 truncate">
                         {r.notes ?? "—"}
                       </td>
                       <td className="px-4 py-3 text-sm">
@@ -655,7 +889,7 @@ export default function EmployeeHistory() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[700px]">
+              <table className="w-full min-w-175">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50">
                     {[
@@ -703,10 +937,10 @@ export default function EmployeeHistory() {
                           }
                         />
                       </td>
-                      <td className="px-4 py-3 text-sm text-slate-500 max-w-[180px] truncate">
+                      <td className="px-4 py-3 text-sm text-slate-500 max-w-45 truncate">
                         {l.reason ?? "—"}
                       </td>
-                      <td className="px-4 py-3 text-sm text-slate-500 max-w-[180px] truncate">
+                      <td className="px-4 py-3 text-sm text-slate-500 max-w-45 truncate">
                         {l.reviewNote ?? "—"}
                       </td>
                     </tr>
@@ -731,7 +965,7 @@ export default function EmployeeHistory() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[480px]">
+              <table className="w-full min-w-120">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50">
                     {["Month", "Base Salary", "Net Pay", "Status"].map((h) => (
@@ -776,6 +1010,341 @@ export default function EmployeeHistory() {
           )}
         </div>
       )}
+
+      {tab === "documents" && canManageDocuments && (
+        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
+          {employeeDocs.length === 0 ? (
+            <div className="text-center py-12 text-slate-400 text-sm">
+              No documents found for this employee.
+            </div>
+          ) : filteredDocuments.length === 0 ? (
+            <div className="text-center py-12 text-slate-400 text-sm">
+              No documents match your search.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-170">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50">
+                    {[
+                      "Document",
+                      "Category",
+                      "Type",
+                      "Size",
+                      "Uploaded By",
+                      "Date",
+                      "Actions",
+                    ].map((h) => (
+                      <th
+                        key={h}
+                        className="text-left text-slate-500 text-xs font-semibold uppercase tracking-wider px-4 py-3"
+                      >
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredDocuments.map((doc) => (
+                    <tr
+                      key={doc.id}
+                      className="border-b border-slate-100 hover:bg-slate-50"
+                    >
+                      <td className="px-4 py-3 text-sm text-slate-700 font-medium">
+                        {doc.name}
+                      </td>
+                      <td className="px-4 py-3 text-sm text-slate-600">
+                        {docCategoryLabel(doc.category)}
+                      </td>
+                      <td className="px-4 py-3 text-sm text-slate-500">
+                        {doc.type ?? "FILE"}
+                      </td>
+                      <td className="px-4 py-3 text-sm text-slate-500">
+                        {formatFileSize(doc.size)}
+                      </td>
+                      <td className="px-4 py-3 text-sm text-slate-500">
+                        {doc.uploadedBy ?? "—"}
+                      </td>
+                      <td className="px-4 py-3 text-sm text-slate-500">
+                        {doc.createdAt ? fmtDate(doc.createdAt) : "—"}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => void handleDownloadDocument(doc)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50 px-3 py-1.5 text-sm font-medium text-teal-700 hover:bg-teal-100"
+                          >
+                            <Download size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openEditDocument(doc)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100"
+                          >
+                            <Pencil size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={docSaving}
+                            onClick={() => {
+                              setDeletingDoc(doc);
+                              setDeleteConfirmText("");
+                            }}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3 py-1.5 text-sm font-medium text-red-600 hover:bg-red-50 disabled:opacity-60"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      <Modal
+        isOpen={showUploadDoc}
+        onClose={() => {
+          if (docSaving) return;
+          setShowUploadDoc(false);
+          resetUploadDocumentForm();
+        }}
+        title="Upload Document"
+      >
+        <div className="space-y-4">
+          <div>
+            <label className="mb-1 block text-xs text-slate-500">
+              Document Name
+            </label>
+            <input
+              value={docUploadForm.name}
+              onChange={(event) =>
+                setDocUploadForm((current) => ({
+                  ...current,
+                  name: event.target.value,
+                }))
+              }
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-slate-500">
+              Category
+            </label>
+            <select
+              value={docUploadForm.category}
+              onChange={(event) =>
+                setDocUploadForm((current) => ({
+                  ...current,
+                  category: event.target.value as DocumentRecord["category"],
+                }))
+              }
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+            >
+              {documentCategoryOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-slate-500">File</label>
+            <label className="flex items-center justify-between gap-3 rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 py-2.5 cursor-pointer hover:border-teal-300">
+              <span className="text-sm text-slate-600 truncate">
+                {docUploadForm.file?.name ?? "Choose a file"}
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-slate-600">
+                <Upload size={12} /> Browse
+              </span>
+              <input
+                type="file"
+                className="hidden"
+                onChange={(event) =>
+                  setDocUploadForm((current) => ({
+                    ...current,
+                    file: event.target.files?.[0] ?? null,
+                  }))
+                }
+              />
+            </label>
+          </div>
+          <div className="flex justify-end gap-3 pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                setShowUploadDoc(false);
+                resetUploadDocumentForm();
+              }}
+              className="px-4 py-2 text-sm text-slate-500 hover:text-slate-700"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleUploadDocument()}
+              disabled={docSaving}
+              className="rounded-lg bg-teal-500 px-5 py-2 text-sm font-medium text-white hover:bg-teal-600 disabled:opacity-60"
+            >
+              {docSaving ? "Uploading..." : "Upload"}
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        isOpen={Boolean(editingDoc)}
+        onClose={() => {
+          if (docSaving) return;
+          setEditingDoc(null);
+        }}
+        title="Edit Document"
+      >
+        {editingDoc ? (
+          <div className="space-y-4">
+            <div>
+              <label className="mb-1 block text-xs text-slate-500">
+                Document Name
+              </label>
+              <input
+                value={docEditForm.name}
+                onChange={(event) =>
+                  setDocEditForm((current) => ({
+                    ...current,
+                    name: event.target.value,
+                  }))
+                }
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs text-slate-500">
+                Category
+              </label>
+              <select
+                value={docEditForm.category}
+                onChange={(event) =>
+                  setDocEditForm((current) => ({
+                    ...current,
+                    category: event.target.value as DocumentRecord["category"],
+                  }))
+                }
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+              >
+                {documentCategoryOptions.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs text-slate-500">
+                Replace File (optional)
+              </label>
+              <label className="flex items-center justify-between gap-3 rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 py-2.5 cursor-pointer hover:border-teal-300">
+                <span className="text-sm text-slate-600 truncate">
+                  {docEditForm.file?.name ?? "Keep current file"}
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-slate-600">
+                  <Upload size={12} /> Browse
+                </span>
+                <input
+                  type="file"
+                  className="hidden"
+                  onChange={(event) =>
+                    setDocEditForm((current) => ({
+                      ...current,
+                      file: event.target.files?.[0] ?? null,
+                    }))
+                  }
+                />
+              </label>
+            </div>
+            <div className="flex justify-end gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => setEditingDoc(null)}
+                className="px-4 py-2 text-sm text-slate-500 hover:text-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleUpdateDocument()}
+                disabled={docSaving}
+                className="rounded-lg bg-teal-500 px-5 py-2 text-sm font-medium text-white hover:bg-teal-600 disabled:opacity-60"
+              >
+                {docSaving ? "Saving..." : "Save Changes"}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="py-10 text-center text-sm text-slate-400">
+            <FileText size={20} className="mx-auto mb-2" />
+            No document selected.
+          </div>
+        )}
+      </Modal>
+
+      <Modal
+        isOpen={Boolean(deletingDoc)}
+        onClose={() => {
+          if (docSaving) return;
+          setDeletingDoc(null);
+          setDeleteConfirmText("");
+        }}
+        title="Delete Document"
+      >
+        {deletingDoc ? (
+          <div className="space-y-4">
+            <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+              This action is permanent and cannot be undone.
+            </div>
+            <div className="text-sm text-slate-700">
+              You are deleting{" "}
+              <span className="font-semibold">{deletingDoc.name}</span>.
+            </div>
+            <div>
+              <label className="mb-1 block text-xs text-slate-500">
+                Type <span className="font-semibold text-red-600">delete</span>{" "}
+                to confirm
+              </label>
+              <input
+                value={deleteConfirmText}
+                onChange={(event) => setDeleteConfirmText(event.target.value)}
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-300"
+                placeholder="delete"
+              />
+            </div>
+            <div className="flex justify-end gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setDeletingDoc(null);
+                  setDeleteConfirmText("");
+                }}
+                disabled={docSaving}
+                className="px-4 py-2 text-sm text-slate-500 hover:text-slate-700 disabled:opacity-60"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleDeleteDocument(deletingDoc)}
+                disabled={docSaving || deleteConfirmText.trim() !== "delete"}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-100 disabled:opacity-60"
+              >
+                <Trash2 size={14} /> Delete Document
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </Modal>
     </PageWrapper>
   );
 }
