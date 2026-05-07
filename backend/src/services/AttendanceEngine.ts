@@ -24,15 +24,27 @@ export class AttendanceEngine {
 
   /**
    * Returns the shift-epoch date key for a raw log timestamp.
-   * A log that falls before today's shift start belongs to yesterday's session
-   * (e.g., a 02:00 clock-out when the shift starts at 17:00).
+   *
+   * Non-overnight shifts (09:00–17:00): a scan always belongs to its own
+   * calendar date — never to the previous day. This prevents early check-ins
+   * (e.g. 08:30 scan for a 09:00 shift) from being mapped to yesterday.
+   *
+   * Overnight shifts (17:00–02:00): a scan before today's shift start belongs
+   * to yesterday's session (e.g. a 01:30 scan when the shift starts at 17:00).
    */
   private static shiftEpochDateKey(
     timestamp: Date,
     shiftStartTime: string,
+    shiftEndTime: string,
     tz: string,
   ): string {
     const logDateKey = logicalDateKey(timestamp, tz);
+    const isOvernight = shiftEndTime < shiftStartTime;
+
+    if (!isOvernight) {
+      return logDateKey;
+    }
+
     const shiftStartOnDate = combineLocal(logDateKey, shiftStartTime, tz);
     return timestamp >= shiftStartOnDate
       ? logDateKey
@@ -83,7 +95,8 @@ export class AttendanceEngine {
     tz: string,
   ): Promise<NonNullable<AttendanceRow>> {
     const startTime = policy?.startTime ?? FALLBACK_SHIFT_CONFIG.startTime;
-    const sessionDateKey = AttendanceEngine.shiftEpochDateKey(clockInTime, startTime, tz);
+    const endTime = policy?.endTime ?? FALLBACK_SHIFT_CONFIG.endTime;
+    const sessionDateKey = AttendanceEngine.shiftEpochDateKey(clockInTime, startTime, endTime, tz);
     const recordDate = localDayStart(sessionDateKey, tz);
 
     const graceMinutes = policy?.graceMinutes ?? 10;
@@ -146,6 +159,11 @@ export class AttendanceEngine {
         overtime: calc.overtimeHours,
         status: newStatus,
         ...(note !== undefined ? { notes: note } : {}),
+        // Auto-flag new overtime for HR review; don't overwrite an existing decision.
+        // (overtimeStatus is available after migration + prisma generate)
+        ...(calc.overtimeHours > 0 && !(record as Record<string, unknown>)['overtimeStatus']
+          ? { overtimeStatus: 'PENDING' as const }
+          : {}),
       },
     });
   }
@@ -213,10 +231,10 @@ export class AttendanceEngine {
           openSession = null;
         } else {
           const openEpoch = AttendanceEngine.shiftEpochDateKey(
-            openSession.clockIn!, shiftStartTime, tz,
+            openSession.clockIn!, shiftStartTime, shiftEndTime, tz,
           );
           const newEpoch = AttendanceEngine.shiftEpochDateKey(
-            log.timestamp, shiftStartTime, tz,
+            log.timestamp, shiftStartTime, shiftEndTime, tz,
           );
 
           if (newEpoch !== openEpoch) {

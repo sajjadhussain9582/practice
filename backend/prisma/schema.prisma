@@ -30,6 +30,12 @@ enum AttendanceStatus {
   HALF_DAY
 }
 
+enum OvertimeStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 enum PayrollStatus {
   PENDING
   PROCESSED
@@ -181,8 +187,12 @@ model AttendanceRecord {
   overtime      Float            @default(0)
   grossHours    Float? // raw clockIn→clockOut (hours)
   breakHours    Float            @default(0) // deducted break (hours)
-  notes         String?
-  editedByHr    Boolean          @default(false)
+  notes              String?
+  editedByHr         Boolean         @default(false)
+  overtimeStatus     OvertimeStatus?
+  overtimeApprovedBy String?
+  overtimeApprovedAt DateTime?
+  overtimeNote       String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -209,6 +219,7 @@ model ShiftPolicy {
   breakPolicy             String       @default("NONE") // NONE | FIXED_MINUTES | FIXED_WINDOW | FLEXIBLE
   breakStartTime          String? // "HH:MM", required for FIXED_WINDOW
   breakEndTime            String? // "HH:MM", required for FIXED_WINDOW
+  earlyCheckinMinutes     Int          @default(60) // minutes before shift start an early scan is valid
 
   employees  Employee[]
   attendance AttendanceRecord[]

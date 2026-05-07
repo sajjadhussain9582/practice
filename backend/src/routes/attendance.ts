@@ -6,40 +6,41 @@ import { authenticate } from '../middleware/authenticate';
 import { requireRole, requireOrgAccess } from '../middleware/roleGuard';
 import { createAuditLog } from '../lib/audit';
 import { calculateShiftHours, FALLBACK_SHIFT_CONFIG, type ShiftBreakConfig } from '../lib/shiftCalculator';
-import { combineLocal, localDayStart, logicalDateKey } from '../lib/datetime';
+import { combineLocal, localDayStart, logicalDateKey, nextDateKey } from '../lib/datetime';
 
 const router = Router();
 router.use(authenticate, requireOrgAccess);
 
-function dayRange(dateInput: string) {
-  const parsed = new Date(dateInput);
-  if (Number.isNaN(parsed.getTime())) {
+async function orgDayRange(orgId: string, dateInput: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateInput)) {
     return null;
   }
 
-  const start = new Date(parsed);
-  start.setHours(0, 0, 0, 0);
+  const policy = await prisma.shiftPolicy.findFirst({
+    where: { orgId, isDefault: true },
+    select: { timezone: true },
+  });
+  const tz = policy?.timezone ?? FALLBACK_SHIFT_CONFIG.timezone;
 
-  const end = new Date(parsed);
-  end.setHours(23, 59, 59, 999);
-
-  return { start, end };
+  const start = localDayStart(dateInput, tz);
+  const end = localDayStart(nextDateKey(dateInput, tz), tz);
+  return { gte: start, lt: end };
 }
 
 // ─── List attendance (HR Admin view) ─────────────────────────────────────────
 router.get('/', requireRole('HR_ADMIN'), async (req, res) => {
   const { date, employeeId } = req.query as Record<string, string>;
-  const range = date ? dayRange(date) : null;
+  const range = date ? await orgDayRange(req.user.orgId!, date) : null;
 
   if (date && !range) {
-    res.status(400).json({ error: 'Invalid date filter' });
+    res.status(400).json({ error: 'Invalid date filter — use YYYY-MM-DD' });
     return;
   }
 
   const records = await prisma.attendanceRecord.findMany({
     where: {
       orgId: req.user.orgId!,
-      ...(range ? { date: { gte: range.start, lte: range.end } } : {}),
+      ...(range ? { date: { gte: range.gte, lt: range.lt } } : {}),
       ...(employeeId ? { employeeId } : {}),
     },
     include: {
@@ -236,6 +237,8 @@ router.post('/clock-out', requireRole('EMPLOYEE'), async (req, res) => {
   // Carry forward LATE status if set at clock-in; only override to HALF_DAY.
   const newStatus = calc.isHalfDay ? 'HALF_DAY' : existing.status;
 
+  const existingOtStatus = (existing as typeof existing & { overtimeStatus?: string | null }).overtimeStatus;
+
   const record = await prisma.attendanceRecord.update({
     where: { id: existing.id },
     data: {
@@ -245,6 +248,7 @@ router.post('/clock-out', requireRole('EMPLOYEE'), async (req, res) => {
       hours: calc.netHours,
       overtime: calc.overtimeHours,
       status: newStatus,
+      ...(calc.overtimeHours > 0 && !existingOtStatus ? { overtimeStatus: 'PENDING' as const } : {}),
     },
   });
 
@@ -269,6 +273,8 @@ router.patch('/:id', requireRole('HR_ADMIN'), async (req, res) => {
     clockOut: z.string().nullable().optional(),
     status: z.enum(['PRESENT', 'ABSENT', 'LATE', 'HALF_DAY']).optional(),
     notes: z.string().nullable().optional(),
+    overtimeStatus: z.enum(['APPROVED', 'REJECTED']).optional(),
+    overtimeNote: z.string().trim().optional(),
   });
 
   const parsed = schema.safeParse(req.body);
@@ -334,6 +340,8 @@ router.patch('/:id', requireRole('HR_ADMIN'), async (req, res) => {
     overtime = calc.overtimeHours;
   }
 
+  const isOvertimeDecision = Boolean(parsed.data.overtimeStatus);
+
   const updated = await prisma.attendanceRecord.update({
     where: { id: recordId },
     data: {
@@ -346,18 +354,29 @@ router.patch('/:id', requireRole('HR_ADMIN'), async (req, res) => {
       hours,
       overtime,
       editedByHr: true,
+      ...(isOvertimeDecision ? {
+        overtimeStatus: parsed.data.overtimeStatus,
+        overtimeApprovedBy: req.user.email,
+        overtimeApprovedAt: new Date(),
+        overtimeNote: parsed.data.overtimeNote ?? null,
+      } : {}),
     },
     include: {
       employee: { select: { id: true, name: true, avatar: true, department: true } },
     },
   });
 
+  const prevOtStatus = (record as typeof record & { overtimeStatus?: string | null }).overtimeStatus;
+  const otAuditPart = isOvertimeDecision
+    ? ` | Overtime: ${prevOtStatus ?? 'PENDING'} → ${parsed.data.overtimeStatus}`
+    : '';
+
   await createAuditLog({
     orgId: req.user.orgId!,
     action: 'Attendance record edited by HR',
     entity: record.employeeId,
     entityId: record.id,
-    details: `clockIn=${newClockIn?.toISOString() ?? 'null'} clockOut=${newClockOut?.toISOString() ?? 'null'} status=${parsed.data.status ?? record.status}`,
+    details: `clockIn=${newClockIn?.toISOString() ?? 'null'} clockOut=${newClockOut?.toISOString() ?? 'null'} status=${parsed.data.status ?? record.status}${otAuditPart}`,
     performedBy: req.user.email,
     ipAddress: req.ip,
   });
