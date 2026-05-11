@@ -192,7 +192,7 @@ export default function EmpDocuments() {
           <p className="text-slate-400 text-sm">No documents found</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5  lg:grid-cols-6 gap-4">
           {filtered.map((doc) => {
             const cat = docCategoryLabel(doc.category);
             const dateStr = new Date(doc.createdAt).toLocaleDateString();
@@ -225,7 +225,10 @@ export default function EmpDocuments() {
                   </span>
                   <p className="text-slate-400 text-xs">{dateStr}</p>
                 </div>
-                <div className="flex gap-2 mt-3 pt-3 border-t border-slate-100 opacity-0 group-hover:opacity-100 transition-opacity">
+                <div
+                  className="flex gap-2 mt-3 pt-3 border-t border-slate-100 
+                 transition-opacity"
+                >
                   <a
                     href={doc.fileUrl ?? "#"}
                     target="_blank"

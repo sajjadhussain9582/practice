@@ -354,6 +354,17 @@ export interface AttendanceUpdatePayload {
   overtimeNote?: string;
 }
 
+export interface AttendanceManualCreatePayload {
+  employeeId: string;
+  date: string;
+  clockIn: string;
+  clockOut: string;
+  status?: AttendanceRecordSummary["status"];
+  notes?: string | null;
+  overtimeStatus?: "APPROVED" | "REJECTED";
+  overtimeNote?: string;
+}
+
 export interface PayrollRecordSummary {
   id: string;
   orgId: string;
@@ -592,6 +603,11 @@ export const attendance = {
     request<AttendanceRecordSummary>("/api/attendance/clock-out", {
       method: "POST",
       cache: "no-store",
+    }),
+  createManual: (data: AttendanceManualCreatePayload) =>
+    request<AttendanceRecordSummary>("/api/attendance/manual", {
+      method: "POST",
+      body: JSON.stringify(data),
     }),
   update: (id: string, data: AttendanceUpdatePayload) =>
     request<AttendanceRecordSummary>(`/api/attendance/${id}`, {

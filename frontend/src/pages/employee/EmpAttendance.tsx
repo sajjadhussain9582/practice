@@ -12,6 +12,7 @@ import { PageWrapper, PageHeader, Badge, Modal } from "../../components/ui";
 import { useAuth } from "../../context/useAuth";
 import { attendance, type AttendanceRecordSummary } from "../../lib/api";
 import {
+  attendanceRecordDayKey,
   attendanceDisplayDate,
   attendanceStatusLabel,
   formatTime12h,
@@ -391,7 +392,8 @@ export default function EmpAttendance() {
 
   const historyByDate = useMemo(() => {
     return history.reduce<Record<string, AttendanceRow>>((acc, row) => {
-      acc[toDateKey(row.date)] = row;
+      const dayKey = attendanceRecordDayKey(row) || toDateKey(row.date);
+      acc[dayKey] = row;
       return acc;
     }, {});
   }, [history]);

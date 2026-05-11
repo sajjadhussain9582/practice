@@ -26,6 +26,7 @@ const hrAdminMainNav = [
   { to: "/", icon: LayoutDashboard, label: "Dashboard" },
   { to: "/employees", icon: Users, label: "Employees" },
   { to: "/attendance", icon: Clock, label: "Attendance" },
+  { to: "/overtime-adjustments", icon: Timer, label: "OT & Adjustments" },
   { to: "/shifts", icon: Timer, label: "Shifts" },
   { to: "/payroll", icon: DollarSign, label: "Payroll" },
   { to: "/documents", icon: FileText, label: "Documents" },

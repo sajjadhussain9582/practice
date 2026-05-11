@@ -8,6 +8,7 @@ import EmployeeLayout from "./components/EmployeeLayout";
 import Dashboard from "./pages/Dashboard";
 import Employees from "./pages/Employees";
 import Attendance from "./pages/Attendance";
+import OvertimeAdjustments from "./pages/OvertimeAdjustments";
 import Payroll from "./pages/Payroll";
 import Documents from "./pages/Documents";
 import Leave from "./pages/Leave";
@@ -186,6 +187,14 @@ export default function App() {
               element={
                 <RoleGuard roles={["HR_ADMIN"]}>
                   <Attendance />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="overtime-adjustments"
+              element={
+                <RoleGuard roles={["HR_ADMIN"]}>
+                  <OvertimeAdjustments />
                 </RoleGuard>
               }
             />
