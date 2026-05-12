@@ -2,7 +2,6 @@ import { addMinutes } from 'date-fns';
 import prisma from '../lib/prisma';
 import {
   combineLocal,
-  localDayStart,
   logicalDateKey,
   nextDateKey,
   previousDateKey,
@@ -25,9 +24,10 @@ export class AttendanceEngine {
   /**
    * Returns the shift-epoch date key for a raw log timestamp.
    *
-   * Non-overnight shifts (09:00–17:00): a scan always belongs to its own
-   * calendar date — never to the previous day. This prevents early check-ins
-   * (e.g. 08:30 scan for a 09:00 shift) from being mapped to yesterday.
+   * Non-overnight shifts (09:00–17:00, 14:00–23:00): a scan belongs to its own
+   * calendar date, with a 3-hour late-sitting grace window past the shift end.
+   * A scan at 00:30 for a 14:00–23:00 shift is still assigned to yesterday's
+   * session; a scan at 03:00+ opens a new session on its own calendar date.
    *
    * Overnight shifts (17:00–02:00): a scan before today's shift start belongs
    * to yesterday's session (e.g. a 01:30 scan when the shift starts at 17:00).
@@ -42,6 +42,14 @@ export class AttendanceEngine {
     const isOvernight = shiftEndTime < shiftStartTime;
 
     if (!isOvernight) {
+      // 3-hour late-sitting grace: scans within 3 h past the previous day's
+      // shift end belong to that session, not a new calendar-day session.
+      const GRACE_MS = 3 * 3_600_000;
+      const prevDateKey = previousDateKey(logDateKey, tz);
+      const prevShiftEnd = combineLocal(prevDateKey, shiftEndTime, tz);
+      if (timestamp.getTime() <= prevShiftEnd.getTime() + GRACE_MS) {
+        return prevDateKey;
+      }
       return logDateKey;
     }
 
@@ -97,7 +105,7 @@ export class AttendanceEngine {
     const startTime = policy?.startTime ?? FALLBACK_SHIFT_CONFIG.startTime;
     const endTime = policy?.endTime ?? FALLBACK_SHIFT_CONFIG.endTime;
     const sessionDateKey = AttendanceEngine.shiftEpochDateKey(clockInTime, startTime, endTime, tz);
-    const recordDate = localDayStart(sessionDateKey, tz);
+    const recordDate = new Date(sessionDateKey + 'T00:00:00.000Z');
 
     const graceMinutes = policy?.graceMinutes ?? 10;
     const shiftStart = combineLocal(sessionDateKey, startTime, tz);
@@ -291,7 +299,7 @@ export class AttendanceEngine {
       const startTime = policy?.startTime ?? FALLBACK_SHIFT_CONFIG.startTime;
       const endTime = policy?.endTime ?? FALLBACK_SHIFT_CONFIG.endTime;
 
-      const sessionDateKey = logicalDateKey(session.clockIn, tz);
+      const sessionDateKey = AttendanceEngine.shiftEpochDateKey(session.clockIn, startTime, endTime, tz);
       const shiftEnd = AttendanceEngine.shiftEndForDateKey(
         sessionDateKey, startTime, endTime, tz,
       );
@@ -347,7 +355,7 @@ export class AttendanceEngine {
     const graceMinutes = policy?.graceMinutes ?? 10;
 
     const dateKey = sessionDateKeyOverride ?? logicalDateKey(logs[0].timestamp, tz);
-    const recordDate = localDayStart(dateKey, tz);
+    const recordDate = new Date(dateKey + 'T00:00:00.000Z');
 
     const clockIn = logs[0].timestamp;
     const clockOut = logs.length > 1 ? logs[logs.length - 1].timestamp : null;
