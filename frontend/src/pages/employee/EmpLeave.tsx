@@ -22,9 +22,29 @@ const LEAVE_TYPE_OPTIONS = [
   { value: "MATERNITY_PATERNITY", label: "Maternity/Paternity" },
 ] as const;
 
+// Get today's date in YYYY-MM-DD format to disable past dates
+function getTodayString(): string {
+  const today = new Date();
+  const year = today.getFullYear();
+  const month = String(today.getMonth() + 1).padStart(2, "0");
+  const day = String(today.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+// Check if date is in the past
+function isDateInPast(dateString: string): boolean {
+  if (!dateString) return false;
+  const selected = new Date(dateString);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  selected.setHours(0, 0, 0, 0);
+  return selected < today;
+}
+
 export default function EmpLeave() {
   const { user, isAuthenticated } = useAuth();
   const toast = useToast();
+  const todayString = getTodayString();
   const [requests, setRequests] = useState<LeaveRequestSummary[]>([]);
   const [balance, setBalance] = useState<LeaveBalanceRecord | null>(null);
   const [loading, setLoading] = useState(true);
@@ -107,6 +127,15 @@ export default function EmpLeave() {
       return;
     }
 
+    // Prevent selection of past dates
+    if (isDateInPast(nextStartDate)) {
+      toast(
+        "You cannot apply for leave on or before today. Please select a future date.",
+        "error",
+      );
+      return;
+    }
+
     if (isBlockedDate(nextStartDate)) {
       toast(
         "You already have a pending or approved leave on this date.",
@@ -131,6 +160,15 @@ export default function EmpLeave() {
     if (!nextEndDate) {
       setForm((prev) => ({ ...prev, endDate: "" }));
       setError(null);
+      return;
+    }
+
+    // Prevent selection of past dates
+    if (isDateInPast(nextEndDate)) {
+      toast(
+        "You cannot apply for leave on or before today. Please select a future date.",
+        "error",
+      );
       return;
     }
 
@@ -188,6 +226,21 @@ export default function EmpLeave() {
 
     if (!form.startDate || !form.endDate) {
       toast("Start date and end date are required.", "error");
+      return;
+    }
+
+    // Extra security: validate no past dates even at submission
+    if (isDateInPast(form.startDate) || isDateInPast(form.endDate)) {
+      toast(
+        "Cannot apply for leave on or before today. Please select future dates only.",
+        "error",
+      );
+      return;
+    }
+
+    // Validate that start date is before or equal to end date
+    if (form.startDate > form.endDate) {
+      toast("Start date must be before or equal to end date.", "error");
       return;
     }
 
@@ -405,10 +458,14 @@ export default function EmpLeave() {
               <input
                 type="date"
                 required
+                min={todayString}
                 value={form.startDate}
                 onChange={(e) => setStartDate(e.target.value)}
                 className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 text-slate-800 text-sm rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400"
               />
+              <p className="text-xs text-slate-400 mt-1">
+                Can only select today or future dates
+              </p>
             </div>
             <div>
               <label className="block text-slate-600 text-sm font-medium mb-1.5">
@@ -417,10 +474,14 @@ export default function EmpLeave() {
               <input
                 type="date"
                 required
+                min={todayString}
                 value={form.endDate}
                 onChange={(e) => setEndDate(e.target.value)}
                 className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 text-slate-800 text-sm rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400"
               />
+              <p className="text-xs text-slate-400 mt-1">
+                Can only select today or future dates
+              </p>
             </div>
           </div>
           {form.startDate && form.endDate && (
