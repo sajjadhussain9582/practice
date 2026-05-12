@@ -131,13 +131,12 @@ export default function OvertimeAdjustments() {
       const mapped: Row[] = attendanceRows.map((row) => {
         const employee = row.employee ?? employeeMap.get(row.employeeId);
         const employeeName = employee?.name ?? "Unknown Employee";
-        const sourceIso = row.clockIn ?? row.clockOut ?? row.date;
         return {
           ...row,
           employeeName,
           avatarText: avatarInitials(employeeName, employee?.avatar),
-          displayDate: attendanceDisplayDate(row),
-          isWeekend: isWeekend(sourceIso),
+          displayDate: attendanceDisplayDate({ date: row.date }),
+          isWeekend: isWeekend(row.date),
         };
       });
 
@@ -258,8 +257,8 @@ export default function OvertimeAdjustments() {
         return matchSearch && matchFilter;
       })
       .sort((left, right) => {
-        const leftTime = new Date(left.clockIn ?? left.date).getTime();
-        const rightTime = new Date(right.clockIn ?? right.date).getTime();
+        const leftTime = new Date(left.date).getTime();
+        const rightTime = new Date(right.date).getTime();
         return rightTime - leftTime;
       });
   }, [filter, rows, search]);

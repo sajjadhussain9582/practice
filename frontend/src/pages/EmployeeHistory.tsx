@@ -94,6 +94,8 @@ function toDateKey(iso: string): string {
 
 function fmtRangeDate(key: string): string {
   const d = new Date(`${key}T00:00:00`);
+
+  d.setDate(d.getDate() + 1);
   return d.toLocaleDateString("en-US", {
     weekday: "short",
     year: "numeric",
@@ -212,7 +214,10 @@ export default function EmployeeHistory() {
     }
   }, [canManageDocuments, searchParams]);
 
-  async function decideOvertime(recordId: string, decision: "APPROVED" | "REJECTED") {
+  async function decideOvertime(
+    recordId: string,
+    decision: "APPROVED" | "REJECTED",
+  ) {
     setSavingOtId(recordId);
     try {
       await attendanceApi.update(recordId, { overtimeStatus: decision });
@@ -876,16 +881,20 @@ export default function EmployeeHistory() {
                       </td>
                       <td className="px-4 py-3 text-sm">
                         {r.overtime > 0 ? (
-                          <span className={`inline-flex items-center gap-1 text-[11px] font-medium px-1.5 py-0.5 rounded ${
-                            r.overtimeStatus === "APPROVED"
-                              ? "bg-emerald-50 text-emerald-700"
-                              : r.overtimeStatus === "REJECTED"
-                                ? "bg-red-50 text-red-600"
-                                : "bg-amber-50 text-amber-700"
-                          }`}>
+                          <span
+                            className={`inline-flex items-center gap-1 text-[11px] font-medium px-1.5 py-0.5 rounded ${
+                              r.overtimeStatus === "APPROVED"
+                                ? "bg-emerald-50 text-emerald-700"
+                                : r.overtimeStatus === "REJECTED"
+                                  ? "bg-red-50 text-red-600"
+                                  : "bg-amber-50 text-amber-700"
+                            }`}
+                          >
                             {r.overtime}h
                           </span>
-                        ) : "—"}
+                        ) : (
+                          "—"
+                        )}
                       </td>
                       <td className="px-4 py-3 text-sm text-slate-500 max-w-45 truncate">
                         {r.notes ?? "—"}
@@ -900,17 +909,22 @@ export default function EmployeeHistory() {
                         )}
                       </td>
                       <td className="px-4 py-3 text-sm">
-                        {r.overtime > 0 && !r.overtimeStatus || r.overtimeStatus === "PENDING" ? (
+                        {(r.overtime > 0 && !r.overtimeStatus) ||
+                        r.overtimeStatus === "PENDING" ? (
                           <div className="flex gap-1.5">
                             <button
-                              onClick={() => void decideOvertime(r.id, "REJECTED")}
+                              onClick={() =>
+                                void decideOvertime(r.id, "REJECTED")
+                              }
                               disabled={savingOtId === r.id}
                               className="px-2 py-1 text-[11px] font-medium rounded border border-red-200 text-red-600 hover:bg-red-50 disabled:opacity-50"
                             >
                               Reject
                             </button>
                             <button
-                              onClick={() => void decideOvertime(r.id, "APPROVED")}
+                              onClick={() =>
+                                void decideOvertime(r.id, "APPROVED")
+                              }
                               disabled={savingOtId === r.id}
                               className="px-2 py-1 text-[11px] font-medium rounded bg-emerald-500 hover:bg-emerald-600 text-white disabled:opacity-50"
                             >
@@ -918,10 +932,16 @@ export default function EmployeeHistory() {
                             </button>
                           </div>
                         ) : r.overtime > 0 ? (
-                          <span className={`text-[11px] font-medium ${
-                            r.overtimeStatus === "APPROVED" ? "text-emerald-600" : "text-red-500"
-                          }`}>
-                            {r.overtimeStatus === "APPROVED" ? "Approved" : "Rejected"}
+                          <span
+                            className={`text-[11px] font-medium ${
+                              r.overtimeStatus === "APPROVED"
+                                ? "text-emerald-600"
+                                : "text-red-500"
+                            }`}
+                          >
+                            {r.overtimeStatus === "APPROVED"
+                              ? "Approved"
+                              : "Rejected"}
                           </span>
                         ) : (
                           <span className="text-slate-300">—</span>
