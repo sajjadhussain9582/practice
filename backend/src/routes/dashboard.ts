@@ -96,12 +96,17 @@ router.get('/stats', requireRole('HR_ADMIN', 'SUPER_ADMIN'), async (req, res) =>
     pendingLeaves,
     recentAuditLogs,
     departmentCounts,
+    departments,
   ] = await Promise.all([
     prisma.employee.count({ where: { orgId } }),
     prisma.employee.count({ where: { orgId, status: 'ACTIVE' } }),
     prisma.attendanceRecord.findMany({
       where: { orgId, date: today },
-      include: { employee: { select: { name: true, avatar: true, department: true } } },
+      include: {
+        employee: {
+          select: { name: true, avatar: true, department: { select: { name: true } } },
+        },
+      },
     }),
     prisma.leaveRequest.count({ where: { orgId, status: 'PENDING' } }),
     prisma.auditLog.findMany({
@@ -110,10 +115,11 @@ router.get('/stats', requireRole('HR_ADMIN', 'SUPER_ADMIN'), async (req, res) =>
       take: 10,
     }),
     prisma.employee.groupBy({
-      by: ['department'],
+      by: ['departmentId'],
       where: { orgId, status: 'ACTIVE' },
       _count: { id: true },
     }),
+    prisma.department.findMany({ where: { orgId }, select: { id: true, name: true } }),
   ]);
 
   const presentToday = todayAttendance.filter((r: { status: string }) => r.status === 'PRESENT' || r.status === 'LATE').length;
@@ -128,8 +134,8 @@ router.get('/stats', requireRole('HR_ADMIN', 'SUPER_ADMIN'), async (req, res) =>
     attendanceRate: activeEmployees > 0 ? Math.round((presentToday / activeEmployees) * 100) : 0,
     todayAttendance,
     recentActivity: recentAuditLogs,
-    departmentCounts: departmentCounts.map((d: { department: string; _count: { id: number } }) => ({
-      dept: d.department,
+    departmentCounts: departmentCounts.map((d) => ({
+      dept: departments.find((dep) => dep.id === d.departmentId)?.name ?? d.departmentId ?? 'Unknown',
       count: d._count.id,
     })),
   });

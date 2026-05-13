@@ -98,13 +98,40 @@ model Organization {
   payroll        PayrollRecord[]
   leaveRequests  LeaveRequest[]
   leaveBalances  LeaveBalance[]
+  leavePolicies  OrgLeavePolicy[]
   documents      Document[]
   auditLogs      AuditLog[]
   devices        Device[]
   attendanceLogs AttendanceLog[]
   shiftPolicies  ShiftPolicy[]
+  departments    Department[]
+  jobRoles       JobRole[]
 
   @@map("organizations")
+}
+
+model Department {
+  id        String       @id @default(cuid())
+  orgId     String
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  name      String
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  employees Employee[]
+
+  @@unique([orgId, name])
+}
+
+model JobRole {
+  id        String       @id @default(cuid())
+  orgId     String
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  name      String
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  employees Employee[]
+
+  @@unique([orgId, name])
 }
 
 // ─── User (Auth) ──────────────────────────────────────────────────────────────
@@ -139,8 +166,6 @@ model Employee {
   name          String
   email         String
   phone         String?
-  department    String
-  role          String
   location      String?
   status        EmployeeStatus @default(ACTIVE)
   joinDate      DateTime       @default(now())
@@ -157,38 +182,43 @@ model Employee {
   attendance    AttendanceRecord[]
   payroll       PayrollRecord[]
   leaveRequests LeaveRequest[]
-  leaveBalance  LeaveBalance?
-  documents     Document[]
+  leaveBalance      LeaveBalance?
+  leaveBalances     EmployeeLeaveBalance[]
+  documents         Document[]
 
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  department   Department? @relation(fields: [departmentId], references: [id])
+  departmentId String?
+  jobRole      JobRole?    @relation(fields: [jobRoleId], references: [id])
+  jobRoleId    String?
 
   @@unique([orgId, deviceUserId])
   @@index([orgId])
-  @@index([orgId, department])
+  @@index([orgId, departmentId])
   @@map("employees")
 }
 
 // ─── Attendance ───────────────────────────────────────────────────────────────
 
 model AttendanceRecord {
-  id            String           @id @default(cuid())
-  orgId         String
-  org           Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  employeeId    String
-  employee      Employee         @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  shiftPolicyId String?
-  shiftPolicy   ShiftPolicy?     @relation(fields: [shiftPolicyId], references: [id], onDelete: SetNull)
-  date          DateTime         @default(now()) @db.Date
-  clockIn       DateTime?
-  clockOut      DateTime?
-  hours         Float?
-  status        AttendanceStatus @default(PRESENT)
-  overtime      Float            @default(0)
-  grossHours    Float? // raw clockIn→clockOut (hours)
-  breakHours    Float            @default(0) // deducted break (hours)
+  id                 String           @id @default(cuid())
+  orgId              String
+  org                Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  employeeId         String
+  employee           Employee         @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  shiftPolicyId      String?
+  shiftPolicy        ShiftPolicy?     @relation(fields: [shiftPolicyId], references: [id], onDelete: SetNull)
+  date               DateTime         @default(now()) @db.Date
+  clockIn            DateTime?
+  clockOut           DateTime?
+  hours              Float?
+  status             AttendanceStatus @default(PRESENT)
+  overtime           Float            @default(0)
+  grossHours         Float? // raw clockIn→clockOut (hours)
+  breakHours         Float            @default(0) // deducted break (hours)
   notes              String?
-  editedByHr         Boolean         @default(false)
+  editedByHr         Boolean          @default(false)
   overtimeStatus     OvertimeStatus?
   overtimeApprovedBy String?
   overtimeApprovedAt DateTime?
@@ -265,11 +295,14 @@ model LeaveRequest {
   employeeId String
   employee   Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   type       LeaveType
+  policyId   String?
+  policy     OrgLeavePolicy? @relation(fields: [policyId], references: [id], onDelete: SetNull)
   startDate  DateTime
   endDate    DateTime
   days       Int
   reason     String?
   status     LeaveStatus  @default(PENDING)
+  isUnpaid   Boolean      @default(false)
   reviewedBy String?
   reviewNote String?
 
@@ -300,6 +333,44 @@ model LeaveBalance {
 
   @@index([orgId])
   @@map("leave_balances")
+}
+
+// ─── Configurable Leave Policies ─────────────────────────────────────────────
+
+model OrgLeavePolicy {
+  id               String    @id @default(cuid())
+  orgId            String
+  org              Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  name             String
+  totalDays        Int       @default(0)
+  isCasualFallback Boolean   @default(false)
+  sortOrder        Int       @default(0)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  employeeBalances EmployeeLeaveBalance[]
+  leaveRequests    LeaveRequest[]
+
+  @@unique([orgId, name])
+  @@index([orgId])
+  @@map("org_leave_policies")
+}
+
+model EmployeeLeaveBalance {
+  id         String         @id @default(cuid())
+  orgId      String
+  employeeId String
+  policyId   String
+  employee   Employee       @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  policy     OrgLeavePolicy @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  used       Int            @default(0)
+  total      Int
+
+  updatedAt  DateTime       @updatedAt
+
+  @@unique([employeeId, policyId])
+  @@index([orgId])
+  @@map("employee_leave_balances")
 }
 
 // ─── Documents ────────────────────────────────────────────────────────────────

@@ -4,28 +4,13 @@ import prisma from "../lib/prisma";
 import { authenticate } from "../middleware/authenticate";
 import { requireRole, requireOrgAccess } from "../middleware/roleGuard";
 import { createAuditLog } from "../lib/audit";
+import { consumeLeave, reverseLeave } from "../services/LeaveEngine";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const db = prisma as any;
 
 const router = Router();
 router.use(authenticate, requireOrgAccess);
-
-type LeaveTypeValue =
-  | "ANNUAL_LEAVE"
-  | "SICK_LEAVE"
-  | "PERSONAL_LEAVE"
-  | "MATERNITY_PATERNITY";
-
-type LeaveBalanceField =
-  | "annualLeaveUsed"
-  | "sickLeaveUsed"
-  | "personalLeaveUsed"
-  | "maternityLeaveUsed";
-
-const leaveBalanceFieldByType: Record<LeaveTypeValue, LeaveBalanceField> = {
-  ANNUAL_LEAVE: "annualLeaveUsed",
-  SICK_LEAVE: "sickLeaveUsed",
-  PERSONAL_LEAVE: "personalLeaveUsed",
-  MATERNITY_PATERNITY: "maternityLeaveUsed",
-};
 
 // ─── List all leave requests (HR Admin) ───────────────────────────────────────
 router.get("/", requireRole("HR_ADMIN"), async (req, res) => {
@@ -57,12 +42,65 @@ router.get("/my", requireRole("EMPLOYEE"), async (req, res) => {
   res.json(requests);
 });
 
-// ─── My leave balance (Employee) ──────────────────────────────────────────────
+// ─── My leave balance — dynamic policy-based shape (Employee) ─────────────────
 router.get("/balance/my", requireRole("EMPLOYEE"), async (req, res) => {
-  const balance = await prisma.leaveBalance.findUnique({
-    where: { employeeId: req.user.employeeId! },
-  });
-  res.json(balance ?? null);
+  try {
+    const orgId = req.user.orgId!;
+    const employeeId = req.user.employeeId!;
+
+    const allPolicies: Array<{
+      id: string; name: string; totalDays: number; isCasualFallback: boolean; sortOrder: number;
+    }> = await db.orgLeavePolicy.findMany({
+      where: { orgId },
+      orderBy: { sortOrder: "asc" },
+    });
+
+    const employeeBalances: Array<{ policyId: string; used: number; total: number }> =
+      await db.employeeLeaveBalance.findMany({
+        where: { orgId, employeeId },
+      });
+
+    const balanceByPolicyId = new Map(
+      employeeBalances.map((b) => [b.policyId, b]),
+    );
+
+    function isSeparate(name: string) {
+      const l = name.toLowerCase();
+      return l.includes("maternity") || l.includes("paternity");
+    }
+
+    const pooledPolicies = allPolicies.filter((p) => !isSeparate(p.name));
+    const separatePolicies = allPolicies.filter((p) => isSeparate(p.name));
+
+    const toEntry = (p: (typeof allPolicies)[0]) => {
+      const b = balanceByPolicyId.get(p.id);
+      const total = b ? b.total : p.totalDays;
+      const used = b ? b.used : 0;
+      const remaining = total - used;
+      return { policyId: p.id, name: p.name, total, used, remaining };
+    };
+
+    const pooled = pooledPolicies.map(toEntry);
+    const separate = separatePolicies.map((p) => {
+      const b = balanceByPolicyId.get(p.id);
+      const total = b ? b.total : p.totalDays;
+      const used = b ? b.used : 0;
+      return { policyId: p.id, name: p.name, total, used, remaining: total - used };
+    });
+
+    const totalPool = pooled.reduce((sum, p) => sum + Math.max(0, p.remaining), 0);
+
+    const unpaidRequests: Array<{ days: number }> = await db.leaveRequest.findMany({
+      where: { orgId, employeeId, isUnpaid: true, status: "APPROVED" },
+      select: { days: true },
+    });
+    const unpaidDays = unpaidRequests.reduce((sum, r) => sum + r.days, 0);
+
+    res.json({ pooled, totalPool, separate, unpaidDays });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Failed to load leave balance" });
+  }
 });
 
 // ─── All leave balances (HR Admin) ────────────────────────────────────────────
@@ -81,12 +119,10 @@ router.get("/balances", requireRole("HR_ADMIN"), async (req, res) => {
 // ─── Submit leave request ─────────────────────────────────────────────────────
 router.post("/", requireRole("EMPLOYEE", "HR_ADMIN"), async (req, res) => {
   const schema = z.object({
-    type: z.enum([
-      "ANNUAL_LEAVE",
-      "SICK_LEAVE",
-      "PERSONAL_LEAVE",
-      "MATERNITY_PATERNITY",
-    ]),
+    type: z
+      .enum(["ANNUAL_LEAVE", "SICK_LEAVE", "PERSONAL_LEAVE", "MATERNITY_PATERNITY"])
+      .optional(),
+    policyId: z.string().optional(),
     startDate: z.string(),
     endDate: z.string(),
     reason: z.string().optional(),
@@ -96,6 +132,11 @@ router.post("/", requireRole("EMPLOYEE", "HR_ADMIN"), async (req, res) => {
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.flatten() });
+    return;
+  }
+
+  if (!parsed.data.type && !parsed.data.policyId) {
+    res.status(400).json({ error: "Either type or policyId is required" });
     return;
   }
 
@@ -134,8 +175,7 @@ router.post("/", requireRole("EMPLOYEE", "HR_ADMIN"), async (req, res) => {
 
   if (overlapping) {
     res.status(409).json({
-      error:
-        "You already have a pending or approved leave request for the selected date range.",
+      error: "You already have a pending or approved leave request for the selected date range.",
     });
     return;
   }
@@ -145,16 +185,39 @@ router.post("/", requireRole("EMPLOYEE", "HR_ADMIN"), async (req, res) => {
     Math.round((end.getTime() - start.getTime()) / 86400000) + 1,
   );
 
-  const request = await prisma.leaveRequest.create({
+  // Use policyId-based consumption if provided; fall back to legacy type-based flow
+  let isUnpaid = false;
+  let warnings: string[] = [];
+
+  if (parsed.data.policyId) {
+    try {
+      const result = await consumeLeave({
+        orgId: req.user.orgId!,
+        employeeId,
+        policyId: parsed.data.policyId,
+        days,
+        performedBy: req.user.email,
+      });
+      isUnpaid = result.isUnpaid;
+      warnings = result.warnings;
+    } catch (err: any) {
+      res.status(422).json({ error: err?.message ?? "Failed to process leave balance" });
+      return;
+    }
+  }
+
+  const request = await db.leaveRequest.create({
     data: {
       orgId: req.user.orgId!,
       employeeId,
-      type: parsed.data.type,
+      type: parsed.data.type ?? "ANNUAL_LEAVE",
+      policyId: parsed.data.policyId ?? null,
       startDate: start,
       endDate: end,
       days,
       reason: parsed.data.reason,
       status: "PENDING",
+      isUnpaid,
     },
     include: {
       employee: { select: { name: true } },
@@ -166,21 +229,22 @@ router.post("/", requireRole("EMPLOYEE", "HR_ADMIN"), async (req, res) => {
     action: "Leave requested",
     entity: request.employee.name,
     entityId: request.id,
-    details: `${parsed.data.type.replace(/_/g, " ")} — ${days} day(s)`,
+    details: `${(parsed.data.type ?? "policy-based").replace(/_/g, " ")} — ${days} day(s)${isUnpaid ? " (UNPAID)" : ""}`,
     performedBy: req.user.email,
   });
 
-  res.status(201).json(request);
+  res.status(201).json({ ...request, warnings });
 });
 
 // ─── Approve leave request ────────────────────────────────────────────────────
 router.patch("/:id/approve", requireRole("HR_ADMIN"), async (req, res) => {
   const requestId =
     typeof req.params.id === "string" ? req.params.id : req.params.id[0];
-  const request = (await prisma.leaveRequest.findFirst({
+
+  const request = await db.leaveRequest.findFirst({
     where: { id: requestId, orgId: req.user.orgId! },
     include: { employee: true },
-  })) as any;
+  });
 
   if (!request) {
     res.status(404).json({ error: "Leave request not found" });
@@ -192,17 +256,9 @@ router.patch("/:id/approve", requireRole("HR_ADMIN"), async (req, res) => {
     return;
   }
 
-  const updated = await prisma.leaveRequest.update({
+  const updated = await db.leaveRequest.update({
     where: { id: requestId },
     data: { status: "APPROVED", reviewedBy: req.user.email },
-  });
-
-  // Update leave balance
-  const balanceField = leaveBalanceFieldByType[request.type as LeaveTypeValue];
-
-  await prisma.leaveBalance.update({
-    where: { employeeId: request.employeeId },
-    data: { [balanceField]: { increment: request.days } },
   });
 
   await createAuditLog({
@@ -210,7 +266,7 @@ router.patch("/:id/approve", requireRole("HR_ADMIN"), async (req, res) => {
     action: "Leave approved",
     entity: request.employee.name,
     entityId: request.id,
-    details: `${request.type.replace(/_/g, " ")} — ${request.days} day(s)`,
+    details: `${(request.type as string).replace(/_/g, " ")} — ${request.days} day(s)${request.isUnpaid ? " (UNPAID)" : ""}`,
     performedBy: req.user.email,
     ipAddress: req.ip,
   });
@@ -240,10 +296,11 @@ router.patch("/:id/reject", requireRole("HR_ADMIN"), async (req, res) => {
 
   const requestId =
     typeof req.params.id === "string" ? req.params.id : req.params.id[0];
-  const request = (await prisma.leaveRequest.findFirst({
+
+  const request = await db.leaveRequest.findFirst({
     where: { id: requestId, orgId: req.user.orgId! },
     include: { employee: true },
-  })) as any;
+  });
 
   if (!request) {
     res.status(404).json({ error: "Leave request not found" });
@@ -253,6 +310,22 @@ router.patch("/:id/reject", requireRole("HR_ADMIN"), async (req, res) => {
   if (request.status !== "PENDING") {
     res.status(400).json({ error: "Request is not in pending state" });
     return;
+  }
+
+  // Reverse balance if policy-based
+  if (request.policyId) {
+    try {
+      await reverseLeave({
+        orgId: req.user.orgId!,
+        employeeId: request.employeeId as string,
+        policyId: request.policyId as string,
+        days: request.days as number,
+        isUnpaid: request.isUnpaid as boolean,
+        performedBy: req.user.email,
+      });
+    } catch (err) {
+      console.error("reverseLeave failed:", err);
+    }
   }
 
   const updated = await prisma.leaveRequest.update({
@@ -265,7 +338,7 @@ router.patch("/:id/reject", requireRole("HR_ADMIN"), async (req, res) => {
     action: "Leave rejected",
     entity: request.employee.name,
     entityId: request.id,
-    details: `${request.type.replace(/_/g, " ")} — ${note ?? "No reason given"}`,
+    details: `${(request.type as string).replace(/_/g, " ")} — ${note ?? "No reason given"}`,
     performedBy: req.user.email,
     ipAddress: req.ip,
   });
