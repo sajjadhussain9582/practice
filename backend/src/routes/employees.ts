@@ -357,12 +357,15 @@ router.get(
         return;
       }
 
-      const [attendance, leave, payroll, leaveBalance] = await Promise.all([
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const db = prisma as any;
+
+      const [attendance, leave, payroll, leaveBalance, policyBalancesRaw] = await Promise.all([
         prisma.attendanceRecord.findMany({
           where: { orgId: req.user.orgId!, employeeId },
           orderBy: { date: "desc" },
         }),
-        prisma.leaveRequest.findMany({
+        db.leaveRequest.findMany({
           where: { orgId: req.user.orgId!, employeeId },
           orderBy: { createdAt: "desc" },
         }),
@@ -371,7 +374,25 @@ router.get(
           orderBy: { createdAt: "desc" },
         }),
         prisma.leaveBalance.findUnique({ where: { employeeId } }),
+        db.employeeLeaveBalance.findMany({
+          where: { employeeId, orgId: req.user.orgId! },
+          include: { policy: { select: { id: true, name: true } } },
+          orderBy: { policy: { sortOrder: "asc" } },
+        }),
       ]);
+
+      const policyLeaveBalances = (policyBalancesRaw as Array<{
+        policyId: string;
+        policy: { id: string; name: string };
+        used: number;
+        total: number;
+      }>).map((b) => ({
+        policyId: b.policyId,
+        name: b.policy.name,
+        used: b.used,
+        total: b.total,
+        remaining: b.total - b.used,
+      }));
 
       res.json({
         employee: {
@@ -387,6 +408,7 @@ router.get(
         leave,
         payroll,
         leaveBalance,
+        policyLeaveBalances,
       });
     } catch (err) {
       console.error("[Employee history]", err);

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import prisma from '../lib/prisma';
 import { authenticate } from '../middleware/authenticate';
 import { requireRole } from '../middleware/roleGuard';
+import { logicalDateKey, localDayStart } from '../lib/datetime';
 
 const router = Router();
 router.use(authenticate);
@@ -145,11 +146,31 @@ router.get('/stats', requireRole('HR_ADMIN', 'SUPER_ADMIN'), async (req, res) =>
 router.get('/my-stats', requireRole('EMPLOYEE'), async (req, res) => {
   const orgId = req.user.orgId!;
   const employeeId = req.user.employeeId!;
-  const today = new Date(new Date().setHours(0, 0, 0, 0));
 
-  const [todayRecord, leaveBalance, pendingLeaves, latestPayroll] = await Promise.all([
+  // Resolve the employee's shift timezone so "today" maps to the correct DB date.
+  const empRow = await prisma.employee.findUnique({
+    where: { id: employeeId },
+    select: { shiftPolicyId: true },
+  });
+  const shiftPolicy = await prisma.shiftPolicy.findFirst({
+    where: empRow?.shiftPolicyId
+      ? { id: empRow.shiftPolicyId }
+      : { orgId, isDefault: true },
+    select: { timezone: true },
+  });
+  const tz = shiftPolicy?.timezone ?? 'UTC';
+  const todayStart = localDayStart(logicalDateKey(new Date(), tz), tz);
+
+  const [openSession, todayCompleted, leaveBalance, pendingLeaves, latestPayroll] = await Promise.all([
+    // Open session: clocked in but not yet out — timezone-independent, most reliable
     prisma.attendanceRecord.findFirst({
-      where: { orgId, employeeId, date: today },
+      where: { orgId, employeeId, clockIn: { not: null }, clockOut: null },
+      orderBy: { clockIn: 'desc' },
+    }),
+    // Completed record for today using the correct timezone-aware midnight
+    prisma.attendanceRecord.findFirst({
+      where: { orgId, employeeId, date: todayStart },
+      orderBy: { clockIn: 'desc' },
     }),
     prisma.leaveBalance.findUnique({ where: { employeeId } }),
     prisma.leaveRequest.count({ where: { orgId, employeeId, status: 'PENDING' } }),
@@ -160,7 +181,7 @@ router.get('/my-stats', requireRole('EMPLOYEE'), async (req, res) => {
   ]);
 
   res.json({
-    todayRecord,
+    todayRecord: openSession ?? todayCompleted ?? null,
     leaveBalance,
     pendingLeaves,
     latestPayroll,

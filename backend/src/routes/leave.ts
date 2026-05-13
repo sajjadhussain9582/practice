@@ -5,6 +5,13 @@ import { authenticate } from "../middleware/authenticate";
 import { requireRole, requireOrgAccess } from "../middleware/roleGuard";
 import { createAuditLog } from "../lib/audit";
 import { consumeLeave, reverseLeave } from "../services/LeaveEngine";
+import { uploadSingleFile } from "../middleware/upload";
+import {
+  uploadStorageObject,
+  getStorageBucket,
+  sanitizeObjectName,
+  buildStoragePath,
+} from "../lib/supabaseStorage";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = prisma as any;
@@ -117,7 +124,7 @@ router.get("/balances", requireRole("HR_ADMIN"), async (req, res) => {
 });
 
 // ─── Submit leave request ─────────────────────────────────────────────────────
-router.post("/", requireRole("EMPLOYEE", "HR_ADMIN"), async (req, res) => {
+router.post("/", requireRole("EMPLOYEE", "HR_ADMIN"), uploadSingleFile({ fieldName: "file" }), async (req, res) => {
   const schema = z.object({
     type: z
       .enum(["ANNUAL_LEAVE", "SICK_LEAVE", "PERSONAL_LEAVE", "MATERNITY_PATERNITY"])
@@ -224,6 +231,37 @@ router.post("/", requireRole("EMPLOYEE", "HR_ADMIN"), async (req, res) => {
     },
   });
 
+  let attachmentUrl: string | null = null;
+  let attachmentPath: string | null = null;
+
+  if (req.file) {
+    try {
+      const ts = Date.now();
+      const safeName = sanitizeObjectName(req.file.originalname);
+      const storagePath = buildStoragePath([
+        req.user.orgId!,
+        employeeId,
+        "leave",
+        request.id,
+        `${ts}-${safeName}`,
+      ]);
+      const uploaded = await uploadStorageObject({
+        bucket: getStorageBucket(),
+        path: storagePath,
+        body: req.file.buffer,
+        contentType: req.file.mimetype,
+      });
+      attachmentUrl = uploaded.publicUrl;
+      attachmentPath = uploaded.path;
+      await db.leaveRequest.update({
+        where: { id: request.id },
+        data: { attachmentUrl, attachmentPath },
+      });
+    } catch (uploadErr) {
+      console.error("Leave attachment upload failed:", uploadErr);
+    }
+  }
+
   await createAuditLog({
     orgId: req.user.orgId!,
     action: "Leave requested",
@@ -233,7 +271,7 @@ router.post("/", requireRole("EMPLOYEE", "HR_ADMIN"), async (req, res) => {
     performedBy: req.user.email,
   });
 
-  res.status(201).json({ ...request, warnings });
+  res.status(201).json({ ...request, attachmentUrl, attachmentPath, warnings });
 });
 
 // ─── Approve leave request ────────────────────────────────────────────────────

@@ -300,7 +300,9 @@ model LeaveRequest {
   startDate  DateTime
   endDate    DateTime
   days       Int
-  reason     String?
+  reason         String?
+  attachmentUrl  String?
+  attachmentPath String?
   status     LeaveStatus  @default(PENDING)
   isUnpaid   Boolean      @default(false)
   reviewedBy String?
