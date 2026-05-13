@@ -18,8 +18,8 @@ import {
 import {
   attendanceDisplayDate,
   attendanceStatusLabel,
-  formatTime12h,
-  formatWorkedFromClocks,
+  formatTimeFull,
+  formatDurationHMS,
   formatYmd,
 } from "../lib/employeeAdapters";
 
@@ -418,13 +418,24 @@ export default function OvertimeAdjustments() {
                       </span>
                     </td>
                     <td className="px-5 py-3.5 text-sm font-medium text-slate-700">
-                      {formatTime12h(row.clockIn) ?? "—"}
+                      {row.clockIn ? formatTimeFull(row.clockIn) : "—"}
                     </td>
                     <td className="px-5 py-3.5 text-sm font-medium text-slate-700">
-                      {formatTime12h(row.clockOut) ?? "—"}
+                      {row.clockOut ? formatTimeFull(row.clockOut) : "—"}
                     </td>
                     <td className="px-5 py-3.5 text-sm font-medium text-slate-700">
-                      {formatWorkedFromClocks(row.clockIn, row.clockOut, row.hours)}
+                      {(() => {
+                        if (row.clockIn && row.clockOut) {
+                          const ms =
+                            new Date(row.clockOut).getTime() -
+                            new Date(row.clockIn).getTime();
+                          if (!Number.isNaN(ms) && ms >= 0)
+                            return formatDurationHMS(ms / 3600000);
+                        }
+                        if (row.hours != null && Number.isFinite(row.hours))
+                          return formatDurationHMS(row.hours);
+                        return "—";
+                      })()}
                     </td>
                     <td className="px-5 py-3.5">
                       <Badge status={attendanceStatusLabel(row.status)} />

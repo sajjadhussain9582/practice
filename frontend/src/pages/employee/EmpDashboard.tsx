@@ -11,7 +11,7 @@ import { PageWrapper, StatCard } from "../../components/ui";
 import { useAuth } from "../../context/useAuth";
 import { attendance, dashboard, employees, leave } from "../../lib/api";
 import {
-  formatTime12h,
+  formatTimeFull,
   leaveStatusLabel,
   leaveTypeLabel,
 } from "../../lib/employeeAdapters";
@@ -21,10 +21,23 @@ type EmpProfile = {
   name: string;
   email: string;
   phone: string | null;
-  department: string;
-  role: string;
+  department: string | null;
+  role: string | null;
   location: string | null;
   avatar: string | null;
+};
+
+// Shape the employees.get() endpoint actually returns (department/jobRole are objects)
+type ApiEmployee = {
+  id: string;
+  name: string;
+  email: string;
+  phone: string | null;
+  location: string | null;
+  avatar: string | null;
+  department: { name: string } | null;
+  jobRole: { name: string } | null;
+  joinDate?: string;
 };
 
 type MyStats = {
@@ -68,9 +81,7 @@ export default function EmpDashboard() {
     setError(null);
     try {
       const [profile, myStats, leaves] = await Promise.all([
-        employees.get(employeeId) as Promise<
-          EmpProfile & { joinDate?: string }
-        >,
+        employees.get(employeeId) as Promise<ApiEmployee>,
         dashboard.myStats() as Promise<MyStats>,
         leave.my(),
       ]);
@@ -79,8 +90,8 @@ export default function EmpDashboard() {
         name: profile.name,
         email: profile.email,
         phone: profile.phone ?? null,
-        department: profile.department,
-        role: profile.role,
+        department: profile.department?.name ?? null,
+        role: profile.jobRole?.name ?? null,
         location: profile.location ?? null,
         avatar: profile.avatar ?? profile.name.slice(0, 2).toUpperCase(),
       });
@@ -114,7 +125,9 @@ export default function EmpDashboard() {
   const clockedIn = Boolean(
     stats?.todayRecord?.clockIn && !stats?.todayRecord?.clockOut,
   );
-  const clockTime = formatTime12h(stats?.todayRecord?.clockIn ?? null);
+  const clockTime = stats?.todayRecord?.clockIn
+    ? formatTimeFull(stats.todayRecord.clockIn)
+    : null;
 
   async function handleClock() {
     if (!isAuthenticated || user?.role !== "EMPLOYEE") return;

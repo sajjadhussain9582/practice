@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Download,
   FileText,
+  Paperclip,
   Pencil,
   Trash2,
   Upload,
@@ -290,6 +291,7 @@ export default function EmployeeHistory() {
   const leave = data?.leave ?? [];
   const payroll = data?.payroll ?? [];
   const leaveBalance = data?.leaveBalance ?? null;
+  const policyLeaveBalances = data?.policyLeaveBalances ?? [];
   const query = search.trim().toLowerCase();
 
   const filteredAttendance = attendance.filter((record) => {
@@ -549,52 +551,43 @@ export default function EmployeeHistory() {
         </div>
       </div>
 
-      {/* Leave balance summary */}
-      {leaveBalance && (
-        <div className="bg-white border border-slate-200 rounded-xl p-5 mb-6 shadow-sm">
+      {/* Leave balance summary — policy-based (primary) with legacy fallback */}
+      {(policyLeaveBalances.length > 0 || leaveBalance) && (
+        <div className="mb-6">
           <h2 className="text-sm font-semibold text-slate-700 mb-3">
             Leave Balance
           </h2>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-            {(
-              [
-                {
-                  label: "Annual",
-                  used: leaveBalance.annualLeaveUsed,
-                  total: leaveBalance.annualLeaveTotal,
-                },
-                {
-                  label: "Sick",
-                  used: leaveBalance.sickLeaveUsed,
-                  total: leaveBalance.sickLeaveTotal,
-                },
-                {
-                  label: "Personal",
-                  used: leaveBalance.personalLeaveUsed,
-                  total: leaveBalance.personalLeaveTotal,
-                },
-                {
-                  label: "Maternity / Paternity",
-                  used: leaveBalance.maternityLeaveUsed,
-                  total: leaveBalance.maternityLeaveTotal,
-                },
-              ] as const
-            ).map(({ label, used, total }) => (
-              <div key={label} className="bg-slate-50 rounded-lg p-3">
-                <p className="text-xs text-slate-400 mb-1">{label}</p>
-                <p className="text-sm font-semibold text-slate-800">
-                  {used} / {total} days
-                </p>
-                <div className="mt-1.5 h-1.5 rounded-full bg-slate-200 overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-teal-500"
-                    style={{
-                      width: `${total > 0 ? Math.min(100, (used / total) * 100) : 0}%`,
-                    }}
-                  />
-                </div>
-              </div>
-            ))}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+            {policyLeaveBalances.length > 0
+              ? policyLeaveBalances.map(({ policyId, name, used, total, remaining }) => (
+                  <div key={policyId} className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+                    <p className="text-slate-500 text-xs mb-1 truncate" title={name}>{name}</p>
+                    <p className="text-slate-900 text-2xl font-bold mb-1">
+                      {remaining}{" "}
+                      <span className="text-slate-400 text-sm font-normal">days left</span>
+                    </p>
+                    <p className="text-slate-400 text-xs">{used} used of {total}</p>
+                  </div>
+                ))
+              : leaveBalance
+              ? (
+                  [
+                    { label: "Annual", used: leaveBalance.annualLeaveUsed, total: leaveBalance.annualLeaveTotal },
+                    { label: "Sick", used: leaveBalance.sickLeaveUsed, total: leaveBalance.sickLeaveTotal },
+                    { label: "Personal", used: leaveBalance.personalLeaveUsed, total: leaveBalance.personalLeaveTotal },
+                    { label: "Maternity / Paternity", used: leaveBalance.maternityLeaveUsed, total: leaveBalance.maternityLeaveTotal },
+                  ] as const
+                ).map(({ label, used, total }) => (
+                  <div key={label} className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+                    <p className="text-slate-500 text-xs mb-1">{label}</p>
+                    <p className="text-slate-900 text-2xl font-bold mb-1">
+                      {Math.max(0, total - used)}{" "}
+                      <span className="text-slate-400 text-sm font-normal">days left</span>
+                    </p>
+                    <p className="text-slate-400 text-xs">{used} used of {total}</p>
+                  </div>
+                ))
+              : null}
           </div>
         </div>
       )}
@@ -979,6 +972,7 @@ export default function EmployeeHistory() {
                       "Days",
                       "Status",
                       "Reason",
+                      "Attachment",
                       "Review Note",
                     ].map((h) => (
                       <th
@@ -1019,6 +1013,21 @@ export default function EmployeeHistory() {
                       </td>
                       <td className="px-4 py-3 text-sm text-slate-500 max-w-45 truncate">
                         {l.reason ?? "—"}
+                      </td>
+                      <td className="px-4 py-3 text-sm">
+                        {l.attachmentUrl ? (
+                          <a
+                            href={l.attachmentUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-teal-600 hover:underline whitespace-nowrap"
+                          >
+                            <Paperclip size={13} />
+                            View
+                          </a>
+                        ) : (
+                          <span className="text-slate-300">—</span>
+                        )}
                       </td>
                       <td className="px-4 py-3 text-sm text-slate-500 max-w-45 truncate">
                         {l.reviewNote ?? "—"}

@@ -15,8 +15,8 @@ import {
   attendanceRecordDayKey,
   attendanceDisplayDate,
   attendanceStatusLabel,
-  formatTime12h,
-  formatWorkedFromClocks,
+  formatTimeFull,
+  formatDurationHMS,
 } from "../../lib/employeeAdapters";
 
 const TARGET_MS = 8 * 60 * 60 * 1000;
@@ -254,8 +254,14 @@ export default function EmpAttendance() {
     void refresh();
   }, [refresh]);
 
-  const clockInIso = todayRecord?.clockIn ?? null;
-  const clockOutIso = todayRecord?.clockOut ?? null;
+  // If attendance.today() returns null but history already has today's record, use it as fallback.
+  const todayYmd = dayKey();
+  const todayFromHistory = !loading
+    ? (history.find((r) => attendanceRecordDayKey(r) === todayYmd) ?? null)
+    : null;
+  const effectiveTodayRecord = todayRecord ?? todayFromHistory;
+  const clockInIso = effectiveTodayRecord?.clockIn ?? null;
+  const clockOutIso = effectiveTodayRecord?.clockOut ?? null;
   const clockedIn = Boolean(clockInIso && !clockOutIso);
 
   useEffect(() => {
@@ -374,8 +380,8 @@ export default function EmpAttendance() {
     }
   }
 
-  const clockInTime = formatTime12h(clockInIso);
-  const clockOutTime = formatTime12h(clockOutIso);
+  const clockInTime = clockInIso ? formatTimeFull(clockInIso) : null;
+  const clockOutTime = clockOutIso ? formatTimeFull(clockOutIso) : null;
 
   const filteredHistory = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -563,7 +569,9 @@ export default function EmpAttendance() {
             </div>
 
             <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
-              {!clockedIn ? (
+              {loading && !effectiveTodayRecord ? (
+                <div className="h-12 w-36 animate-pulse rounded-xl bg-slate-100" />
+              ) : !clockedIn ? (
                 <button
                   type="button"
                   onClick={() => void handleClockIn()}
@@ -638,6 +646,7 @@ export default function EmpAttendance() {
         isOpen={showClockOutModal}
         onClose={() => !actionLoading && setShowClockOutModal(false)}
         title="Clock out?"
+        locked={actionLoading}
       >
         <p className="text-slate-600 text-sm leading-relaxed">
           You have{" "}
@@ -774,19 +783,21 @@ export default function EmpAttendance() {
                       <div className="flex items-center justify-between">
                         <span className="text-slate-500">Clock In</span>
                         <span className="font-medium text-slate-700">
-                          {formatTime12h(record?.clockIn ?? null) ?? "—"}
+                          {record?.clockIn ? formatTimeFull(record.clockIn) : "—"}
                         </span>
                       </div>
                       <div className="flex items-center justify-between">
                         <span className="text-slate-500">Clock Out</span>
                         <span className="font-medium text-slate-700">
-                          {formatTime12h(record?.clockOut ?? null) ?? "—"}
+                          {record?.clockOut ? formatTimeFull(record.clockOut) : "—"}
                         </span>
                       </div>
                       <div className="flex items-center justify-between border-t border-slate-100 pt-2 font-semibold">
                         <span className="text-slate-700">Net Hours</span>
                         <span className="text-slate-800">
-                          {record?.hours != null ? `${record.hours}h` : "—"}
+                          {record?.hours != null
+                            ? formatDurationHMS(record.hours)
+                            : "—"}
                         </span>
                       </div>
                       <div className="flex items-center justify-between">
@@ -911,17 +922,24 @@ export default function EmpAttendance() {
                           {attendanceDisplayDate(r)}
                         </td>
                         <td className="px-5 py-3 text-slate-600">
-                          {formatTime12h(r.clockIn) ?? "—"}
+                          {r.clockIn ? formatTimeFull(r.clockIn) : "—"}
                         </td>
                         <td className="px-5 py-3 text-slate-600">
-                          {formatTime12h(r.clockOut) ?? "—"}
+                          {r.clockOut ? formatTimeFull(r.clockOut) : "—"}
                         </td>
                         <td className="px-5 py-3 text-slate-600 text-xs sm:text-sm">
-                          {formatWorkedFromClocks(
-                            r.clockIn,
-                            r.clockOut,
-                            r.hours,
-                          )}
+                          {(() => {
+                            if (r.clockIn && r.clockOut) {
+                              const ms =
+                                new Date(r.clockOut).getTime() -
+                                new Date(r.clockIn).getTime();
+                              if (!Number.isNaN(ms) && ms >= 0)
+                                return formatDurationHMS(ms / 3600000);
+                            }
+                            if (r.hours != null && Number.isFinite(r.hours))
+                              return formatDurationHMS(r.hours);
+                            return "—";
+                          })()}
                         </td>
                         <td className="px-5 py-3">
                           <Badge status={attendanceStatusLabel(r.status)} />

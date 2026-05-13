@@ -159,3 +159,24 @@ export function payrollStatusLabel(api: string): 'Processed' | 'Pending' | 'Fail
       return 'Pending';
   }
 }
+
+/** 12-hour clock with seconds and AM/PM, e.g. `09:04:32 AM`. */
+export function formatTimeFull(timestamp: string | Date): string {
+  const d = typeof timestamp === 'string' ? new Date(timestamp) : timestamp;
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleTimeString(undefined, {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: true,
+  });
+}
+
+/** Converts decimal hours to Xh Ym Zs, e.g. `7h 32m 14s`. */
+export function formatDurationHMS(hours: number): string {
+  const totalSeconds = Math.max(0, Math.round(hours * 3600));
+  const h = Math.floor(totalSeconds / 3600);
+  const m = Math.floor((totalSeconds % 3600) / 60);
+  const s = totalSeconds % 60;
+  return `${h}h ${m}m ${s}s`;
+}

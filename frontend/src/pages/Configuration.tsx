@@ -953,21 +953,48 @@ function ShiftsTab() {
             </div>
             <div>
               <label className="text-slate-500 text-xs mb-1 block">
-                Half-day threshold (minutes)
+                Half-day threshold
               </label>
-              <input
-                type="number"
-                min={30}
-                max={720}
-                value={form.halfDayThresholdMinutes}
-                onChange={(e) =>
-                  setForm((p) => ({
-                    ...p,
-                    halfDayThresholdMinutes: e.target.value,
-                  }))
-                }
-                className={field}
-              />
+              <div className="flex gap-2">
+                <select
+                  value={Math.floor(Number(form.halfDayThresholdMinutes) / 60)}
+                  onChange={(e) => {
+                    const h = Number(e.target.value);
+                    const raw = Number(form.halfDayThresholdMinutes);
+                    const m = raw % 60;
+                    const mSnapped = [0, 15, 30, 45].includes(m) ? m : 0;
+                    setForm((p) => ({
+                      ...p,
+                      halfDayThresholdMinutes: String(h * 60 + mSnapped),
+                    }));
+                  }}
+                  className={field}
+                >
+                  {Array.from({ length: 24 }, (_, i) => i).map((h) => (
+                    <option key={h} value={h}>{h}h</option>
+                  ))}
+                </select>
+                <select
+                  value={
+                    [0, 15, 30, 45].includes(Number(form.halfDayThresholdMinutes) % 60)
+                      ? Number(form.halfDayThresholdMinutes) % 60
+                      : 0
+                  }
+                  onChange={(e) => {
+                    const m = Number(e.target.value);
+                    const h = Math.floor(Number(form.halfDayThresholdMinutes) / 60);
+                    setForm((p) => ({
+                      ...p,
+                      halfDayThresholdMinutes: String(h * 60 + m),
+                    }));
+                  }}
+                  className={field}
+                >
+                  {[0, 15, 30, 45].map((m) => (
+                    <option key={m} value={m}>{m}m</option>
+                  ))}
+                </select>
+              </div>
               <p className="text-[11px] text-slate-500 mt-1">
                 If worked &lt; this, status = HALF_DAY.
               </p>
@@ -1021,18 +1048,48 @@ function ShiftsTab() {
             {form.breakPolicy !== "NONE" && (
               <div>
                 <label className="text-slate-500 text-xs mb-1 block">
-                  Break duration (minutes)
+                  Break duration
                 </label>
-                <input
-                  type="number"
-                  min={0}
-                  max={240}
-                  value={form.breakMinutes}
-                  onChange={(e) =>
-                    setForm((p) => ({ ...p, breakMinutes: e.target.value }))
-                  }
-                  className={fieldWhite}
-                />
+                <div className="flex gap-2">
+                  <select
+                    value={Math.floor(Number(form.breakMinutes) / 60)}
+                    onChange={(e) => {
+                      const h = Number(e.target.value);
+                      const raw = Number(form.breakMinutes);
+                      const m = raw % 60;
+                      const mSnapped = [0, 15, 30, 45].includes(m) ? m : 0;
+                      setForm((p) => ({
+                        ...p,
+                        breakMinutes: String(h * 60 + mSnapped),
+                      }));
+                    }}
+                    className={fieldWhite}
+                  >
+                    {Array.from({ length: 24 }, (_, i) => i).map((h) => (
+                      <option key={h} value={h}>{h}h</option>
+                    ))}
+                  </select>
+                  <select
+                    value={
+                      [0, 15, 30, 45].includes(Number(form.breakMinutes) % 60)
+                        ? Number(form.breakMinutes) % 60
+                        : 0
+                    }
+                    onChange={(e) => {
+                      const m = Number(e.target.value);
+                      const h = Math.floor(Number(form.breakMinutes) / 60);
+                      setForm((p) => ({
+                        ...p,
+                        breakMinutes: String(h * 60 + m),
+                      }));
+                    }}
+                    className={fieldWhite}
+                  >
+                    {[0, 15, 30, 45].map((m) => (
+                      <option key={m} value={m}>{m}m</option>
+                    ))}
+                  </select>
+                </div>
                 <p className="text-[11px] text-slate-500 mt-1">
                   {form.breakPolicy === "FIXED_WINDOW"
                     ? "Maximum cap — actual deduction is the overlap with the window below."

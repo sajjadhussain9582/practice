@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Users, Clock, DollarSign, CalendarDays, Briefcase } from 'lucide-react';
+import { Users, Clock, DollarSign, CalendarDays, Briefcase, Check, X, Paperclip } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
-import { StatCard, PageWrapper } from '../components/ui';
-import { dashboard, payroll, type HrAdminDashboardStats } from '../lib/api';
+import { StatCard, PageWrapper, Badge } from '../components/ui';
+import { dashboard, leave, payroll, type HrAdminDashboardStats, type LeaveRequestSummary } from '../lib/api';
+import { formatShortDate, leaveTypeLabel } from '../lib/employeeAdapters';
 
 type PayrollRecord = {
   id: string;
@@ -38,6 +39,8 @@ function formatActivityTime(value: string) {
 export default function HrDashboard() {
   const [stats, setStats] = useState<HrAdminDashboardStats | null>(null);
   const [payrollRecords, setPayrollRecords] = useState<PayrollRecord[]>([]);
+  const [leaveRequests, setLeaveRequests] = useState<LeaveRequestSummary[]>([]);
+  const [leaveActionId, setLeaveActionId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -50,9 +53,10 @@ export default function HrDashboard() {
 
       try {
         const month = getCurrentMonthLabel();
-        const [statsResponse, payrollResponse] = await Promise.all([
+        const [statsResponse, payrollResponse, leaveResponse] = await Promise.all([
           dashboard.stats(),
           payroll.list(month),
+          leave.list(),
         ]);
 
         if (cancelled) return;
@@ -69,6 +73,7 @@ export default function HrDashboard() {
             status: record.status,
           }))
         );
+        setLeaveRequests(leaveResponse);
       } catch (err) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : 'Failed to load HR dashboard.');
@@ -97,43 +102,34 @@ export default function HrDashboard() {
     [payrollRecords]
   );
 
-  const todayOverview = useMemo(() => {
-    if (!stats) return [];
+  const pendingLeaves = useMemo(
+    () => leaveRequests.filter((r) => r.status === 'PENDING'),
+    [leaveRequests],
+  );
 
-    const lateArrivals = stats.todayAttendance.filter((entry) => entry.status === 'LATE').length;
-    const totalEmployees = Math.max(stats.totalEmployees, 1);
+  async function handleLeaveApprove(id: string) {
+    setLeaveActionId(id);
+    try {
+      await leave.approve(id);
+      setLeaveRequests((prev) =>
+        prev.map((r) => (r.id === id ? { ...r, status: 'APPROVED' } : r)),
+      );
+    } catch { /* ignore */ } finally {
+      setLeaveActionId(null);
+    }
+  }
 
-    return [
-      {
-        label: 'Present',
-        value: stats.presentToday,
-        color: 'text-teal-600',
-        bar: 'bg-teal-500',
-        pct: (stats.presentToday / totalEmployees) * 100,
-      },
-      {
-        label: 'Active Employees',
-        value: stats.activeEmployees,
-        color: 'text-blue-600',
-        bar: 'bg-blue-500',
-        pct: (stats.activeEmployees / totalEmployees) * 100,
-      },
-      {
-        label: 'Late Arrivals',
-        value: lateArrivals,
-        color: 'text-orange-600',
-        bar: 'bg-orange-500',
-        pct: (lateArrivals / totalEmployees) * 100,
-      },
-      {
-        label: 'Absent',
-        value: stats.absentToday,
-        color: 'text-red-600',
-        bar: 'bg-red-500',
-        pct: (stats.absentToday / totalEmployees) * 100,
-      },
-    ];
-  }, [stats]);
+  async function handleLeaveReject(id: string) {
+    setLeaveActionId(id);
+    try {
+      await leave.reject(id);
+      setLeaveRequests((prev) =>
+        prev.map((r) => (r.id === id ? { ...r, status: 'REJECTED' } : r)),
+      );
+    } catch { /* ignore */ } finally {
+      setLeaveActionId(null);
+    }
+  }
 
   if (loading) {
     return (
@@ -222,25 +218,63 @@ export default function HrDashboard() {
           </ResponsiveContainer>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
-          <p className="text-slate-800 font-semibold mb-1">Today's Overview</p>
-          <p className="text-slate-400 text-xs mb-4">Quick operational snapshot</p>
-          <div className="space-y-3">
-            {todayOverview.map((item) => (
-              <div key={item.label}>
-                <div className="flex items-center justify-between mb-1">
-                  <span className="text-slate-500 text-sm">{item.label}</span>
-                  <span className={`text-sm font-semibold ${item.color}`}>{item.value}</span>
-                </div>
-                <div className="w-full bg-slate-100 rounded-full h-1.5">
-                  <div
-                    className={`h-1.5 rounded-full ${item.bar}`}
-                    style={{ width: `${Math.min(item.pct, 100)}%`, transition: 'width 0.6s ease' }}
-                  />
-                </div>
-              </div>
-            ))}
+        {/* Leave Requests panel */}
+        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm flex flex-col">
+          <div className="flex items-center justify-between mb-3">
+            <div>
+              <p className="text-slate-800 font-semibold">Leave Requests</p>
+              <p className="text-slate-400 text-xs">{pendingLeaves.length} pending review</p>
+            </div>
+            <CalendarDays size={16} className="text-amber-500" />
           </div>
+          {leaveRequests.length === 0 ? (
+            <div className="flex-1 flex items-center justify-center text-slate-400 text-sm">
+              No leave requests yet.
+            </div>
+          ) : (
+            <div className="flex-1 overflow-y-auto space-y-2 max-h-52">
+              {leaveRequests.slice(0, 10).map((r) => {
+                const name = r.employee?.name ?? 'Employee';
+                const initials = name.split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase();
+                return (
+                  <div key={r.id} className="flex items-center gap-2 py-1.5 border-b border-slate-50 last:border-0">
+                    <div className="w-7 h-7 rounded-full bg-teal-100 text-teal-700 text-xs font-bold flex items-center justify-center shrink-0">
+                      {initials}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs font-medium text-slate-700 truncate">{name}</p>
+                      <p className="text-[11px] text-slate-400 truncate">
+                        {leaveTypeLabel(r.type)} · {formatShortDate(r.startDate)}
+                        {r.attachmentUrl && <Paperclip size={10} className="inline ml-1 text-teal-500" />}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      {r.status === 'PENDING' ? (
+                        <>
+                          <button
+                            onClick={() => void handleLeaveApprove(r.id)}
+                            disabled={leaveActionId === r.id}
+                            className="w-6 h-6 rounded-full bg-teal-50 text-teal-600 border border-teal-200 hover:bg-teal-100 disabled:opacity-50 flex items-center justify-center"
+                          >
+                            <Check size={11} />
+                          </button>
+                          <button
+                            onClick={() => void handleLeaveReject(r.id)}
+                            disabled={leaveActionId === r.id}
+                            className="w-6 h-6 rounded-full bg-red-50 text-red-500 border border-red-200 hover:bg-red-100 disabled:opacity-50 flex items-center justify-center"
+                          >
+                            <X size={11} />
+                          </button>
+                        </>
+                      ) : (
+                        <Badge status={r.status === 'APPROVED' ? 'Approved' : 'Rejected'} />
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
 

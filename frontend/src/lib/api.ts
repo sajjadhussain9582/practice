@@ -289,6 +289,7 @@ export interface EmployeeHistoryResponse {
     status: "PENDING" | "APPROVED" | "REJECTED";
     reason: string | null;
     reviewNote: string | null;
+    attachmentUrl: string | null;
     createdAt: string;
   }>;
   payroll: Array<{
@@ -300,6 +301,13 @@ export interface EmployeeHistoryResponse {
     createdAt: string;
   }>;
   leaveBalance: LeaveBalanceRecord | null;
+  policyLeaveBalances: Array<{
+    policyId: string;
+    name: string;
+    used: number;
+    total: number;
+    remaining: number;
+  }>;
 }
 
 export interface EmployeePayload {
@@ -418,6 +426,8 @@ export interface LeaveRequestSummary {
   endDate: string;
   days: number;
   reason?: string | null;
+  attachmentUrl?: string | null;
+  attachmentPath?: string | null;
   status: "PENDING" | "APPROVED" | "REJECTED";
   reviewedBy?: string | null;
   reviewNote?: string | null;
@@ -457,6 +467,7 @@ export interface LeaveRequestPayload {
   endDate: string;
   reason?: string;
   employeeId?: string;
+  file?: File;
 }
 
 export interface EmployeeBalanceEntry {
@@ -693,11 +704,27 @@ export const leave = {
   balances: () => request<LeaveBalanceRecord[]>("/api/leave/balances"),
   my: () => request<LeaveRequestSummary[]>("/api/leave/my"),
   myBalance: () => request<EmployeeBalanceResponse | null>("/api/leave/balance/my"),
-  request: (data: LeaveRequestPayload) =>
-    request<LeaveRequestSummary & { warnings?: string[] }>("/api/leave", {
+  request: (data: LeaveRequestPayload) => {
+    if (data.file) {
+      const fd = new FormData();
+      if (data.type) fd.set("type", data.type);
+      if (data.policyId) fd.set("policyId", data.policyId);
+      fd.set("startDate", data.startDate);
+      fd.set("endDate", data.endDate);
+      if (data.reason) fd.set("reason", data.reason);
+      if (data.employeeId) fd.set("employeeId", data.employeeId);
+      fd.set("file", data.file);
+      return requestFormData<LeaveRequestSummary & { warnings?: string[] }>(
+        "/api/leave",
+        fd,
+        { method: "POST" },
+      );
+    }
+    return request<LeaveRequestSummary & { warnings?: string[] }>("/api/leave", {
       method: "POST",
       body: JSON.stringify(data),
-    }),
+    });
+  },
   approve: (id: string) =>
     request<LeaveRequestSummary>(`/api/leave/${id}/approve`, {
       method: "PATCH",

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, X, CalendarDays } from "lucide-react";
+import { Check, X, CalendarDays, Paperclip } from "lucide-react";
 import {
   StatCard,
   Badge,
@@ -36,6 +36,7 @@ type LeaveRow = {
   days: number;
   reason: string;
   reviewNote: string | null;
+  attachmentUrl: string | null;
   status: "Approved" | "Pending" | "Rejected";
 };
 
@@ -102,6 +103,7 @@ export default function Leave() {
           days: Number(request.days ?? 0),
           reason: request.reason ?? "—",
           reviewNote: request.reviewNote ?? null,
+          attachmentUrl: request.attachmentUrl ?? null,
           status: leaveStatusLabel(request.status),
         })),
       );
@@ -344,6 +346,7 @@ export default function Leave() {
                   "Duration",
                   "Days",
                   "Reason",
+                  "Attachment",
                   "Rejection Reason",
                   "Status",
                   "Actions",
@@ -361,7 +364,7 @@ export default function Leave() {
               {loading ? (
                 <tr>
                   <td
-                    colSpan={8}
+                    colSpan={9}
                     className="px-5 py-8 text-sm text-slate-500 text-center"
                   >
                     Loading leave requests...
@@ -370,7 +373,7 @@ export default function Leave() {
               ) : requests.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={8}
+                    colSpan={9}
                     className="px-5 py-8 text-sm text-slate-500 text-center"
                   >
                     No leave requests yet for this organization.
@@ -379,7 +382,7 @@ export default function Leave() {
               ) : filteredRequests.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={8}
+                    colSpan={9}
                     className="px-5 py-8 text-sm text-slate-500 text-center"
                   >
                     No leave requests match your current search/filter.
@@ -408,6 +411,21 @@ export default function Leave() {
                     </td>
                     <td className="px-5 py-3.5 text-slate-500 text-sm max-w-55 truncate">
                       {request.reason}
+                    </td>
+                    <td className="px-5 py-3.5 text-sm">
+                      {request.attachmentUrl ? (
+                        <a
+                          href={request.attachmentUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-teal-600 hover:underline whitespace-nowrap"
+                        >
+                          <Paperclip size={13} />
+                          View
+                        </a>
+                      ) : (
+                        <span className="text-slate-300">—</span>
+                      )}
                     </td>
                     <td className="px-5 py-3.5 text-slate-500 text-sm max-w-60 truncate">
                       {request.status === "Rejected"

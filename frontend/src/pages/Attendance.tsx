@@ -18,9 +18,9 @@ import {
   attendanceDisplayDate,
   attendanceRecordDayKey,
   attendanceStatusLabel,
+  formatDurationHMS,
   formatShortDate,
-  formatTime12h,
-  formatWorkedFromClocks,
+  formatTimeFull,
   formatYmd,
 } from "../lib/employeeAdapters";
 import { useNavigate } from "react-router-dom";
@@ -88,6 +88,8 @@ export default function Attendance() {
     notes: "",
     overtimeNote: "",
   });
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
   const [saving, setSaving] = useState(false);
   const [savingOt, setSavingOt] = useState(false);
   const [editError, setEditError] = useState("");
@@ -277,9 +279,14 @@ export default function Attendance() {
         record.date.toLowerCase().includes(query);
       const matchStatus =
         statusFilter === "All Statuses" || record.status === statusFilter;
-      return matchSearch && matchStatus;
+      const dayKey =
+        attendanceRecordDayKey({ clockIn: record.rawClockIn, clockOut: record.rawClockOut }) ||
+        formatYmd(new Date());
+      const matchDate =
+        (!fromDate || dayKey >= fromDate) && (!toDate || dayKey <= toDate);
+      return matchSearch && matchStatus && matchDate;
     });
-  }, [records, search, statusFilter]);
+  }, [records, search, statusFilter, fromDate, toDate]);
   const absent = useMemo(
     () => records.filter((record) => record.status === "Absent").length,
     [records],
@@ -326,6 +333,26 @@ export default function Attendance() {
             ),
           )}
         </select>
+        <input
+          type="date"
+          value={fromDate}
+          onChange={(e) => setFromDate(e.target.value)}
+          className="bg-white border border-slate-200 text-slate-700 text-sm rounded-lg px-3 py-2 focus:outline-none shadow-sm"
+        />
+        <span className="text-xs text-slate-400 self-center">to</span>
+        <input
+          type="date"
+          value={toDate}
+          onChange={(e) => setToDate(e.target.value)}
+          className="bg-white border border-slate-200 text-slate-700 text-sm rounded-lg px-3 py-2 focus:outline-none shadow-sm"
+        />
+        <button
+          type="button"
+          onClick={() => { setFromDate(""); setToDate(""); }}
+          className="text-xs text-slate-500 hover:text-slate-700 font-medium px-3 py-2"
+        >
+          Clear
+        </button>
       </PageHeader>
 
       {error && (
@@ -438,17 +465,24 @@ export default function Attendance() {
                       {record.date}
                     </td>
                     <td className="px-5 py-3.5 text-slate-700 text-sm font-medium">
-                      {formatTime12h(record.clockIn) ?? "—"}
+                      {record.clockIn ? formatTimeFull(record.clockIn) : "—"}
                     </td>
                     <td className="px-5 py-3.5 text-slate-700 text-sm font-medium">
-                      {formatTime12h(record.clockOut) ?? "—"}
+                      {record.clockOut ? formatTimeFull(record.clockOut) : "—"}
                     </td>
                     <td className="px-5 py-3.5 text-slate-700 text-sm font-medium">
-                      {formatWorkedFromClocks(
-                        record.clockIn,
-                        record.clockOut,
-                        record.hours,
-                      )}
+                      {(() => {
+                        if (record.rawClockIn && record.rawClockOut) {
+                          const ms =
+                            new Date(record.rawClockOut).getTime() -
+                            new Date(record.rawClockIn).getTime();
+                          if (!Number.isNaN(ms) && ms >= 0)
+                            return formatDurationHMS(ms / 3600000);
+                        }
+                        if (record.hours != null && Number.isFinite(record.hours))
+                          return formatDurationHMS(record.hours);
+                        return "—";
+                      })()}
                     </td>
                     <td className="px-5 py-3.5">
                       <div className="flex items-center gap-2">

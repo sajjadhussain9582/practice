@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
-import { Plus, CalendarDays, AlertTriangle } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Plus, CalendarDays, AlertTriangle, Paperclip } from "lucide-react";
 import { PageWrapper, PageHeader, Badge, Modal } from "../../components/ui";
 import { useAuth } from "../../context/useAuth";
 import { useToast } from "../../components/Toast";
 import {
   leave,
+  attendance,
   type EmployeeBalanceResponse,
   type LeaveRequestSummary,
 } from "../../lib/api";
@@ -52,6 +53,9 @@ export default function EmpLeave() {
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isClockedInToday, setIsClockedInToday] = useState(false);
+  const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   function normalizeYmd(value: string) {
     const raw = value.trim();
@@ -86,6 +90,7 @@ export default function EmpLeave() {
     if (!start || !end) return false;
     const from = start <= end ? start : end;
     const to = start <= end ? end : start;
+    if (isClockedInToday && todayString >= from && todayString <= to) return true;
     return blockedRanges.some((range) => range.start <= to && range.end >= from);
   }
 
@@ -99,6 +104,7 @@ export default function EmpLeave() {
   function setStartDate(nextStartDate: string) {
     if (!nextStartDate) { setForm((prev) => ({ ...prev, startDate: "" })); setError(null); return; }
     if (isDateInPast(nextStartDate)) { toast("Cannot apply for leave on or before today.", "error"); return; }
+    if (isClockedInToday && normalizeYmd(nextStartDate) === todayString) { toast("You are currently clocked in. Clock out before applying for leave today.", "error"); return; }
     if (isBlockedDate(nextStartDate)) { toast("You already have a pending or approved leave on this date.", "error"); return; }
     if (form.endDate && hasBlockedOverlap(nextStartDate, form.endDate)) { toast("Selected range overlaps with an existing leave request.", "error"); return; }
     setError(null);
@@ -108,6 +114,7 @@ export default function EmpLeave() {
   function setEndDate(nextEndDate: string) {
     if (!nextEndDate) { setForm((prev) => ({ ...prev, endDate: "" })); setError(null); return; }
     if (isDateInPast(nextEndDate)) { toast("Cannot apply for leave on or before today.", "error"); return; }
+    if (isClockedInToday && normalizeYmd(nextEndDate) === todayString) { toast("You are currently clocked in. Clock out before applying for leave today.", "error"); return; }
     if (isBlockedDate(nextEndDate)) { toast("You already have a pending or approved leave on this date.", "error"); return; }
     if (form.startDate && hasBlockedOverlap(form.startDate, nextEndDate)) { toast("Selected range overlaps with an existing leave request.", "error"); return; }
     setError(null);
@@ -118,9 +125,14 @@ export default function EmpLeave() {
     if (!isAuthenticated || user?.role !== "EMPLOYEE") { setLoading(false); return; }
     setError(null);
     try {
-      const [list, bal] = await Promise.all([leave.my(), leave.myBalance()]);
+      const [list, bal, todayAtt] = await Promise.all([
+        leave.my(),
+        leave.myBalance(),
+        attendance.today(),
+      ]);
       setRequests(list);
       setBalance(bal);
+      setIsClockedInToday(Boolean(todayAtt?.clockIn && !todayAtt?.clockOut));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load leave");
     } finally {
@@ -151,7 +163,13 @@ export default function EmpLeave() {
     if (!form.startDate || !form.endDate) { toast("Start date and end date are required.", "error"); return; }
     if (isDateInPast(form.startDate) || isDateInPast(form.endDate)) { toast("Cannot apply for leave on or before today.", "error"); return; }
     if (form.startDate > form.endDate) { toast("Start date must be before or equal to end date.", "error"); return; }
-    if (hasBlockedOverlap(form.startDate, form.endDate)) { toast("Selected range overlaps with an existing leave request.", "error"); return; }
+    if (hasBlockedOverlap(form.startDate, form.endDate)) {
+      const msg = isClockedInToday && todayString >= normalizeYmd(form.startDate) && todayString <= normalizeYmd(form.endDate)
+        ? "You are currently clocked in. Clock out before applying for leave today."
+        : "Selected range overlaps with an existing leave request.";
+      toast(msg, "error");
+      return;
+    }
 
     setSubmitting(true);
     setError(null);
@@ -161,6 +179,7 @@ export default function EmpLeave() {
         startDate: form.startDate,
         endDate: form.endDate,
         reason: form.reason.trim() || undefined,
+        file: attachmentFile ?? undefined,
       });
       if (result.warnings && result.warnings.length > 0) {
         result.warnings.forEach((w) => toast(w, "info"));
@@ -169,6 +188,8 @@ export default function EmpLeave() {
       setShowModal(false);
       setSubmitted(true);
       setForm((prev) => ({ ...prev, policyId: prev.policyId, startDate: "", endDate: "", reason: "" }));
+      setAttachmentFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
       setTimeout(() => setSubmitted(false), 3000);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Submit failed");
@@ -317,6 +338,17 @@ export default function EmpLeave() {
                   {r.reason && (
                     <p className="text-slate-500 text-xs mt-0.5 italic">&quot;{r.reason}&quot;</p>
                   )}
+                  {r.attachmentUrl && (
+                    <a
+                      href={r.attachmentUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-xs text-teal-600 hover:underline mt-0.5"
+                    >
+                      <Paperclip size={11} />
+                      Attachment
+                    </a>
+                  )}
                 </div>
                 <Badge status={leaveStatusLabel(r.status)} />
               </div>
@@ -325,7 +357,17 @@ export default function EmpLeave() {
         )}
       </div>
 
-      <Modal isOpen={showModal} onClose={() => setShowModal(false)} title="New Leave Request">
+      <Modal
+        isOpen={showModal}
+        onClose={() => {
+          if (submitting) return;
+          setShowModal(false);
+          setAttachmentFile(null);
+          if (fileInputRef.current) fileInputRef.current.value = "";
+        }}
+        title="New Leave Request"
+        locked={submitting}
+      >
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="block text-slate-600 text-sm font-medium mb-1.5">Leave Type</label>
@@ -392,13 +434,46 @@ export default function EmpLeave() {
             />
           </div>
 
+          <div>
+            <label className="block text-slate-600 text-sm font-medium mb-1.5">
+              Attachment <span className="text-slate-400">(optional — PDF, DOC, image)</span>
+            </label>
+            <label className="flex items-center gap-2 px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-lg cursor-pointer hover:bg-slate-100 transition-colors">
+              <Paperclip size={15} className="text-slate-400 shrink-0" />
+              <span className="text-sm text-slate-500 truncate flex-1">
+                {attachmentFile ? attachmentFile.name : "Choose file…"}
+              </span>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".pdf,.doc,.docx,.png,.jpg,.jpeg"
+                className="sr-only"
+                onChange={(e) => setAttachmentFile(e.target.files?.[0] ?? null)}
+              />
+            </label>
+            {attachmentFile && (
+              <button
+                type="button"
+                onClick={() => { setAttachmentFile(null); if (fileInputRef.current) fileInputRef.current.value = ""; }}
+                className="mt-1 text-xs text-slate-400 hover:text-red-500 transition-colors"
+              >
+                Remove
+              </button>
+            )}
+          </div>
+
           {error && <p className="text-red-500 text-sm">{error}</p>}
 
           <div className="flex gap-3 pt-1">
             <button
               type="button"
-              onClick={() => setShowModal(false)}
-              className="flex-1 py-2.5 border border-slate-200 text-slate-600 text-sm font-medium rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
+              onClick={() => {
+                setShowModal(false);
+                setAttachmentFile(null);
+                if (fileInputRef.current) fileInputRef.current.value = "";
+              }}
+              disabled={submitting}
+              className="flex-1 py-2.5 border border-slate-200 text-slate-600 text-sm font-medium rounded-lg hover:bg-slate-50 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Cancel
             </button>
