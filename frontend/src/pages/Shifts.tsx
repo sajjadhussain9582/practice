@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus, Pencil, Trash2, Star, Building2, Timer } from "lucide-react";
+
 import {
   shifts as shiftApi,
   type BreakPolicy,
@@ -99,6 +100,8 @@ export default function Shifts() {
   const [editing, setEditing] = useState<ShiftPolicyRecord | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [saving, setSaving] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<ShiftPolicyRecord | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const fetchPolicies = useCallback(async () => {
     try {
@@ -155,20 +158,19 @@ export default function Shifts() {
     }
   }
 
-  async function handleDelete(policy: ShiftPolicyRecord) {
-    if (
-      !confirm(
-        `Delete shift "${policy.name}"? Employees on it will be unassigned.`,
-      )
-    )
-      return;
+  async function confirmDelete() {
+    if (!deleteTarget) return;
     try {
+      setDeleting(true);
       setError("");
-      await shiftApi.remove(policy.id);
+      await shiftApi.remove(deleteTarget.id);
       setSuccess("Shift deleted.");
+      setDeleteTarget(null);
       await fetchPolicies();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to delete shift");
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -228,7 +230,7 @@ export default function Shifts() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[700px]">
+            <table className="w-full min-w-175">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50">
                   {[
@@ -303,7 +305,7 @@ export default function Shifts() {
                           <Pencil size={14} />
                         </button>
                         <button
-                          onClick={() => handleDelete(p)}
+                          onClick={() => setDeleteTarget(p)}
                           disabled={p.isDefault}
                           className="p-1.5 text-slate-500 hover:text-red-600 rounded disabled:opacity-30 disabled:cursor-not-allowed"
                           title={
@@ -328,6 +330,7 @@ export default function Shifts() {
         isOpen={showModal}
         onClose={() => setShowModal(false)}
         title={editing ? "Edit Shift" : "Add Shift"}
+        locked={saving}
       >
         <div className="space-y-4">
           <div>
@@ -514,7 +517,8 @@ export default function Shifts() {
           <div className="flex justify-end gap-3 pt-2">
             <button
               onClick={() => setShowModal(false)}
-              className="px-4 py-2 text-sm text-slate-500 hover:text-slate-700"
+              disabled={saving}
+              className="px-4 py-2 text-sm text-slate-500 hover:text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed"
             >
               Cancel
             </button>
@@ -524,6 +528,43 @@ export default function Shifts() {
               className="px-5 py-2 bg-teal-500 hover:bg-teal-600 disabled:opacity-60 text-white text-sm font-medium rounded-lg"
             >
               {saving ? "Saving..." : editing ? "Save changes" : "Create shift"}
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        title="Delete Shift"
+        locked={deleting}
+      >
+        <div className="space-y-4">
+          <div className="rounded-lg bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
+            <strong>This cannot be undone.</strong> Employees assigned to this
+            shift will revert to the org default.
+          </div>
+          <p className="text-sm text-slate-700">
+            You are about to delete:{" "}
+            <span className="font-semibold text-slate-900">
+              {deleteTarget?.name}
+            </span>
+          </p>
+          <div className="flex justify-end gap-3">
+            <button
+              onClick={() => setDeleteTarget(null)}
+              disabled={deleting}
+              className="px-4 py-2 text-sm text-slate-500 hover:text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={() => void confirmDelete()}
+              disabled={deleting}
+              className="px-5 py-2 bg-red-500 hover:bg-red-600 disabled:opacity-60 text-white text-sm font-medium rounded-lg inline-flex items-center gap-2"
+            >
+              <Trash2 size={14} />
+              {deleting ? "Deleting..." : "Delete Shift"}
             </button>
           </div>
         </div>

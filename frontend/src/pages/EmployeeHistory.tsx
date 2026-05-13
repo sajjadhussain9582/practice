@@ -95,7 +95,7 @@ function toDateKey(iso: string): string {
 function fmtRangeDate(key: string): string {
   const d = new Date(`${key}T00:00:00`);
 
-  d.setDate(d.getDate() + 1);
+  // d.setDate(d.getDate() + 1);
   return d.toLocaleDateString("en-US", {
     weekday: "short",
     year: "numeric",
@@ -515,10 +515,10 @@ export default function EmployeeHistory() {
     <PageWrapper>
       {/* Back button */}
       <button
-        onClick={() => navigate("/employees")}
+        onClick={() => navigate(-1)}
         className="mb-5 flex items-center gap-2 text-sm text-slate-500 hover:text-slate-800"
       >
-        <ArrowLeft size={14} /> Back to Employees
+        <ArrowLeft size={14} /> Back
       </button>
 
       {/* Header card */}

@@ -11,6 +11,7 @@ import { clsx } from "clsx";
 type DialogContextValue = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  locked: boolean;
 };
 
 const DialogContext = createContext<DialogContextValue | null>(null);
@@ -62,13 +63,16 @@ export function Dialog({
   open,
   onOpenChange,
   children,
+  locked = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   children: ReactNode;
+  locked?: boolean;
 }) {
+  const safeChange = locked ? () => {} : onOpenChange;
   return (
-    <DialogContext.Provider value={{ open, onOpenChange }}>
+    <DialogContext.Provider value={{ open, onOpenChange: safeChange, locked }}>
       {children}
     </DialogContext.Provider>
   );
@@ -89,7 +93,7 @@ export function DialogContent({
   showClose?: boolean;
   lockScroll?: boolean;
 }) {
-  const { open, onOpenChange } = useDialogContext();
+  const { open, onOpenChange, locked } = useDialogContext();
   useDialogKeyboardClose(open, onOpenChange);
   useBodyScrollLock(open, lockScroll);
 
@@ -102,6 +106,7 @@ export function DialogContent({
         aria-label="Close dialog"
         className={clsx(
           "absolute inset-0 bg-slate-900/20 backdrop-blur-[2px]",
+          locked && "pointer-events-none",
           overlayClassName,
         )}
         onClick={() => onOpenChange(false)}
@@ -118,7 +123,7 @@ export function DialogContent({
             className,
           )}
         >
-          {showClose && (
+          {showClose && !locked && (
             <button
               type="button"
               aria-label="Close dialog"
@@ -238,7 +243,7 @@ export function SheetPanelContent({
   side?: "top" | "right" | "bottom" | "left";
   showClose?: boolean;
 }) {
-  const { open, onOpenChange } = useDialogContext();
+  const { open, onOpenChange, locked } = useDialogContext();
   useDialogKeyboardClose(open, onOpenChange);
   // No body-scroll lock — drawer sits beside content, not over it
 
@@ -257,7 +262,7 @@ export function SheetPanelContent({
       <button
         type="button"
         aria-label="Close drawer"
-        className="fixed inset-0 z-40 bg-black/10"
+        className={clsx("fixed inset-0 z-40 bg-black/10", locked && "pointer-events-none")}
         onClick={() => onOpenChange(false)}
       />
       <div

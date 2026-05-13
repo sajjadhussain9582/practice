@@ -171,6 +171,24 @@ export interface OrganizationDetails extends OrganizationSummary {
   }>;
 }
 
+export interface DepartmentRecord {
+  id: string;
+  orgId: string;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+  _count?: { employees: number };
+}
+
+export interface JobRoleRecord {
+  id: string;
+  orgId: string;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+  _count?: { employees: number };
+}
+
 export type BreakPolicy =
   | "NONE"
   | "FIXED_MINUTES"
@@ -214,8 +232,10 @@ export interface EmployeeRecord {
   name: string;
   email: string;
   phone?: string | null;
-  department: string;
-  role: string;
+  departmentId?: string | null;
+  department?: DepartmentRecord | null;
+  jobRoleId?: string | null;
+  jobRole?: JobRoleRecord | null;
   location?: string | null;
   status: "ACTIVE" | "INACTIVE" | "ON_LEAVE";
   joinDate: string;
@@ -235,8 +255,8 @@ export interface EmployeeHistoryResponse {
     id: string;
     name: string;
     email: string;
-    department: string;
-    role: string;
+    department: string | null;
+    role: string | null;
     status: "ACTIVE" | "INACTIVE" | "ON_LEAVE";
     joinDate: string;
   };
@@ -286,10 +306,10 @@ export interface EmployeePayload {
   name: string;
   email: string;
   phone?: string;
-  department: string;
-  role: string;
+  departmentId?: string | null;
+  jobRoleId?: string | null;
   location?: string;
-  salary: number;
+  salary?: number;
   joinDate?: string;
   managerId?: string;
   createLogin?: boolean;
@@ -431,10 +451,27 @@ export interface LeaveBalanceRecord {
 }
 
 export interface LeaveRequestPayload {
-  type: LeaveRequestSummary["type"];
+  type?: LeaveRequestSummary["type"];
+  policyId?: string;
   startDate: string;
   endDate: string;
   reason?: string;
+  employeeId?: string;
+}
+
+export interface EmployeeBalanceEntry {
+  policyId: string;
+  name: string;
+  total: number;
+  used: number;
+  remaining: number | null;
+}
+
+export interface EmployeeBalanceResponse {
+  pooled: EmployeeBalanceEntry[];
+  totalPool: number;
+  separate: EmployeeBalanceEntry[];
+  unpaidDays: number;
 }
 
 export interface DocumentRecord {
@@ -545,7 +582,7 @@ export const organizations = {
 // ─── Employees ────────────────────────────────────────────────────────────────
 export const employees = {
   list: (params?: {
-    department?: string;
+    departmentId?: string;
     status?: string;
     search?: string;
   }) => {
@@ -655,9 +692,9 @@ export const leave = {
   },
   balances: () => request<LeaveBalanceRecord[]>("/api/leave/balances"),
   my: () => request<LeaveRequestSummary[]>("/api/leave/my"),
-  myBalance: () => request<LeaveBalanceRecord | null>("/api/leave/balance/my"),
+  myBalance: () => request<EmployeeBalanceResponse | null>("/api/leave/balance/my"),
   request: (data: LeaveRequestPayload) =>
-    request<LeaveRequestSummary>("/api/leave", {
+    request<LeaveRequestSummary & { warnings?: string[] }>("/api/leave", {
       method: "POST",
       body: JSON.stringify(data),
     }),
@@ -721,6 +758,87 @@ export const devices = {
     request<{ users: DeviceUser[] }>(`/api/devices/${id}/users`),
   sync: (id: string) =>
     request<{ message: string }>(`/api/devices/${id}/sync`, { method: "POST" }),
+};
+
+// ─── Departments ──────────────────────────────────────────────────────────────
+export const departments = {
+  list: () => request<DepartmentRecord[]>("/api/departments"),
+  create: (name: string) =>
+    request<DepartmentRecord>("/api/departments", {
+      method: "POST",
+      body: JSON.stringify({ name }),
+    }),
+  update: (id: string, name: string) =>
+    request<DepartmentRecord>(`/api/departments/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ name }),
+    }),
+  remove: (id: string) =>
+    request<{ message: string }>(`/api/departments/${id}`, {
+      method: "DELETE",
+    }),
+};
+
+// ─── Job Roles ────────────────────────────────────────────────────────────────
+export const jobRoles = {
+  list: () => request<JobRoleRecord[]>("/api/job-roles"),
+  create: (name: string) =>
+    request<JobRoleRecord>("/api/job-roles", {
+      method: "POST",
+      body: JSON.stringify({ name }),
+    }),
+  update: (id: string, name: string) =>
+    request<JobRoleRecord>(`/api/job-roles/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ name }),
+    }),
+  remove: (id: string) =>
+    request<{ message: string }>(`/api/job-roles/${id}`, {
+      method: "DELETE",
+    }),
+};
+
+// ─── Leave Policies ───────────────────────────────────────────────────────────
+
+export interface OrgLeavePolicyRecord {
+  id: string;
+  orgId: string;
+  name: string;
+  totalDays: number;
+  isCasualFallback: boolean;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LeavePoliciesResponse {
+  policies: OrgLeavePolicyRecord[];
+  totalAnnualDays: number;
+}
+
+export interface LeavePolicyPayload {
+  name: string;
+  totalDays: number;
+  isCasualFallback?: boolean;
+  sortOrder?: number;
+}
+
+export const leavePolicies = {
+  list: () => request<LeavePoliciesResponse>("/api/leave-policies"),
+  create: (data: LeavePolicyPayload) =>
+    request<OrgLeavePolicyRecord>("/api/leave-policies", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  update: (id: string, data: Partial<LeavePolicyPayload>) =>
+    request<OrgLeavePolicyRecord>(`/api/leave-policies/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    }),
+  remove: (id: string) =>
+    request<{ message: string }>(`/api/leave-policies/${id}`, {
+      method: "DELETE",
+    }),
 };
 
 // ─── Dashboard ────────────────────────────────────────────────────────────────

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Clock, Pencil } from "lucide-react";
+import { Clock, Pencil, ExternalLink } from "lucide-react";
 import type { AttendanceRecord } from "../types";
 import {
   StatCard,
@@ -23,6 +23,7 @@ import {
   formatWorkedFromClocks,
   formatYmd,
 } from "../lib/employeeAdapters";
+import { useNavigate } from "react-router-dom";
 
 type EmployeeSummary = {
   id: string;
@@ -90,6 +91,7 @@ export default function Attendance() {
   const [saving, setSaving] = useState(false);
   const [savingOt, setSavingOt] = useState(false);
   const [editError, setEditError] = useState("");
+  const navigate = useNavigate();
 
   const loadAttendance = useCallback(async (showLoader = true) => {
     if (showLoader) setLoading(true);
@@ -229,7 +231,9 @@ export default function Attendance() {
       setEditing(null);
       await loadAttendance(false);
     } catch (err) {
-      setEditError(err instanceof Error ? err.message : "Failed to save overtime decision");
+      setEditError(
+        err instanceof Error ? err.message : "Failed to save overtime decision",
+      );
     } finally {
       setSavingOt(false);
     }
@@ -377,6 +381,7 @@ export default function Attendance() {
                   "Worked",
                   "Status",
                   "Overtime",
+                  "Record",
                   "",
                 ].map((heading) => (
                   <th
@@ -460,13 +465,15 @@ export default function Attendance() {
                     </td>
                     <td className="px-5 py-3.5 text-sm">
                       {record.overtime > 0 ? (
-                        <span className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium ${
-                          record.overtimeStatus === "APPROVED"
-                            ? "bg-emerald-50 text-emerald-700"
-                            : record.overtimeStatus === "REJECTED"
-                              ? "bg-red-50 text-red-600"
-                              : "bg-amber-50 text-amber-700"
-                        }`}>
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium ${
+                            record.overtimeStatus === "APPROVED"
+                              ? "bg-emerald-50 text-emerald-700"
+                              : record.overtimeStatus === "REJECTED"
+                                ? "bg-red-50 text-red-600"
+                                : "bg-amber-50 text-amber-700"
+                          }`}
+                        >
                           {record.overtime}h&nbsp;·&nbsp;
                           {record.overtimeStatus === "APPROVED"
                             ? "Approved"
@@ -477,6 +484,17 @@ export default function Attendance() {
                       ) : (
                         <span className="text-slate-300">—</span>
                       )}
+                    </td>
+                    <td className="px-5 py-3.5 text-center">
+                      <button
+                        onClick={() =>
+                          navigate(`/employees/${record.employeeId}/history`)
+                        }
+                        className="p-1.5 text-slate-500 hover:text-teal-600 rounded flex items-center justify-center"
+                        title="View employee record"
+                      >
+                        <ExternalLink size={14} />
+                      </button>
                     </td>
                     <td className="px-5 py-3.5 text-right">
                       {record.recordId ? (
@@ -582,14 +600,20 @@ export default function Attendance() {
                     Overtime — {editing.overtime}h
                   </span>
                   {editing.overtimeStatus && (
-                    <span className={`text-[11px] font-medium px-2 py-0.5 rounded ${
-                      editing.overtimeStatus === "APPROVED"
-                        ? "bg-emerald-50 text-emerald-700"
+                    <span
+                      className={`text-[11px] font-medium px-2 py-0.5 rounded ${
+                        editing.overtimeStatus === "APPROVED"
+                          ? "bg-emerald-50 text-emerald-700"
+                          : editing.overtimeStatus === "REJECTED"
+                            ? "bg-red-50 text-red-600"
+                            : "bg-amber-50 text-amber-700"
+                      }`}
+                    >
+                      {editing.overtimeStatus === "APPROVED"
+                        ? "Approved"
                         : editing.overtimeStatus === "REJECTED"
-                          ? "bg-red-50 text-red-600"
-                          : "bg-amber-50 text-amber-700"
-                    }`}>
-                      {editing.overtimeStatus === "APPROVED" ? "Approved" : editing.overtimeStatus === "REJECTED" ? "Rejected" : "Pending review"}
+                          ? "Rejected"
+                          : "Pending review"}
                     </span>
                   )}
                 </div>
@@ -601,30 +625,34 @@ export default function Attendance() {
                     type="text"
                     value={editForm.overtimeNote}
                     onChange={(e) =>
-                      setEditForm((p) => ({ ...p, overtimeNote: e.target.value }))
+                      setEditForm((p) => ({
+                        ...p,
+                        overtimeNote: e.target.value,
+                      }))
                     }
                     placeholder="Reason for approval or rejection"
                     className="w-full bg-slate-50 border border-slate-200 text-slate-800 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400"
                   />
                 </div>
-                {editing.overtimeStatus !== "APPROVED" && editing.overtimeStatus !== "REJECTED" && (
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => void decideOvertime("REJECTED")}
-                      disabled={savingOt}
-                      className="flex-1 py-1.5 text-sm font-medium rounded-lg border border-red-200 text-red-600 hover:bg-red-50 disabled:opacity-50"
-                    >
-                      Reject
-                    </button>
-                    <button
-                      onClick={() => void decideOvertime("APPROVED")}
-                      disabled={savingOt}
-                      className="flex-1 py-1.5 text-sm font-medium rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white disabled:opacity-50"
-                    >
-                      {savingOt ? "Saving…" : "Approve"}
-                    </button>
-                  </div>
-                )}
+                {editing.overtimeStatus !== "APPROVED" &&
+                  editing.overtimeStatus !== "REJECTED" && (
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => void decideOvertime("REJECTED")}
+                        disabled={savingOt}
+                        className="flex-1 py-1.5 text-sm font-medium rounded-lg border border-red-200 text-red-600 hover:bg-red-50 disabled:opacity-50"
+                      >
+                        Reject
+                      </button>
+                      <button
+                        onClick={() => void decideOvertime("APPROVED")}
+                        disabled={savingOt}
+                        className="flex-1 py-1.5 text-sm font-medium rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white disabled:opacity-50"
+                      >
+                        {savingOt ? "Saving…" : "Approve"}
+                      </button>
+                    </div>
+                  )}
               </div>
             )}
 

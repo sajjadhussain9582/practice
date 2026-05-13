@@ -16,6 +16,7 @@ import Organizations from "./pages/Organizations";
 import Analytics from "./pages/Analytics";
 import Settings from "./pages/Settings";
 import Shifts from "./pages/Shifts";
+import Configuration from "./pages/Configuration";
 import HrProfile from "./pages/HrProfile";
 import EmployeeHistory from "./pages/EmployeeHistory";
 import HrDashboard from "./pages/HrDashboard";
@@ -29,6 +30,7 @@ import EmpLeave from "./pages/employee/EmpLeave";
 import EmpPayslips from "./pages/employee/EmpPayslips";
 import EmpDocuments from "./pages/employee/EmpDocuments";
 import EmpProfile from "./pages/employee/EmpProfile";
+import Onboarding from "./pages/employee/Onboarding";
 import SelectOrganization from "./pages/SelectOrganization";
 import type { AuthUser } from "./context/authContext";
 
@@ -231,6 +233,14 @@ export default function App() {
               }
             />
             <Route
+              path="configuration"
+              element={
+                <RoleGuard roles={["HR_ADMIN"]}>
+                  <Configuration />
+                </RoleGuard>
+              }
+            />
+            <Route
               path="analytics"
               element={
                 <RoleGuard roles={["HR_ADMIN"]}>
@@ -258,7 +268,7 @@ export default function App() {
 
           {/* Employee Self-Service routes */}
           <Route
-            path="/employee"
+            path="employee"
             element={
               <EmployeeGuard>
                 <EmployeeLayout />
@@ -271,6 +281,16 @@ export default function App() {
             <Route path="payslips" element={<EmpPayslips />} />
             <Route path="documents" element={<EmpDocuments />} />
             <Route path="profile" element={<EmpProfile />} />
+          </Route>
+          <Route
+            path="onboarding"
+            element={
+              <EmployeeGuard>
+                <EmployeeLayout />
+              </EmployeeGuard>
+            }
+          >
+            <Route index element={<Onboarding />} />
           </Route>
 
           <Route

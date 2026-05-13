@@ -286,7 +286,7 @@ export default function Leave() {
         />
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-xl p-5 mb-5 shadow-sm">
+      {/* <div className="bg-white border border-slate-200 rounded-xl p-5 mb-5 shadow-sm">
         <p className="text-slate-800 font-semibold mb-1">
           Team Leave Balance Snapshot
         </p>
@@ -331,7 +331,7 @@ export default function Leave() {
             </div>
           ))}
         </div>
-      </div>
+      </div> */}
 
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
         <div className="overflow-x-auto">

@@ -221,14 +221,16 @@ export function Modal({
   onClose,
   title,
   children,
+  locked = false,
 }: {
   isOpen: boolean;
   onClose: () => void;
   title: string;
   children: ReactNode;
+  locked?: boolean;
 }) {
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
+    <Dialog open={isOpen} onOpenChange={onClose} locked={locked}>
       <DialogContent className="sm:max-w-4xl w-full">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>

@@ -14,6 +14,7 @@ import {
   Briefcase,
   Timer,
   FileText,
+  SlidersHorizontal,
 } from "lucide-react";
 import { useAuth } from "../context/useAuth";
 
@@ -27,7 +28,7 @@ const hrAdminMainNav = [
   { to: "/employees", icon: Users, label: "Employees" },
   { to: "/attendance", icon: Clock, label: "Attendance" },
   { to: "/overtime-adjustments", icon: Timer, label: "OT & Adjustments" },
-  { to: "/shifts", icon: Timer, label: "Shifts" },
+  { to: "/configuration", icon: SlidersHorizontal, label: "Configuration" },
   { to: "/payroll", icon: DollarSign, label: "Payroll" },
   { to: "/documents", icon: FileText, label: "Documents" },
   { to: "/leave", icon: CalendarDays, label: "Leave Management" },

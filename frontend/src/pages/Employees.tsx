@@ -30,10 +30,14 @@ import {
   employees as employeeApi,
   devices as deviceApi,
   shifts as shiftApi,
+  departments as departmentsApi,
+  jobRoles as jobRolesApi,
   type EmployeeRecord,
   type DeviceRecord,
   type DeviceUser,
   type ShiftPolicyRecord,
+  type DepartmentRecord,
+  type JobRoleRecord,
 } from "../lib/api";
 import {
   Avatar,
@@ -45,11 +49,8 @@ import {
 import { Sheet, SheetBody, SheetContent } from "../components/ui/sheet";
 import { useAuth } from "../context/useAuth";
 import { useToast } from "../components/Toast";
-import {
-  ALL_DEPARTMENTS_OPTION,
-  DEPARTMENT_OPTIONS,
-  EMPLOYEE_DEPARTMENT_OPTIONS,
-} from "../constants/departments";
+
+const ALL_DEPARTMENTS_OPTION = "All Departments";
 
 type StatusKey = EmployeeRecord["status"];
 const statusLabel: Record<StatusKey, "Active" | "Inactive" | "On Leave"> = {
@@ -226,10 +227,9 @@ type AddFormState = {
   name: string;
   email: string;
   phone: string;
-  department: string;
-  role: string;
+  departmentId: string;
+  jobRoleId: string;
   location: string;
-  salary: string;
   password: string;
   createLogin: boolean;
   deviceId: string;
@@ -241,10 +241,9 @@ const initialAddForm: AddFormState = {
   name: "",
   email: "",
   phone: "",
-  department: EMPLOYEE_DEPARTMENT_OPTIONS[0],
-  role: "",
+  departmentId: "",
+  jobRoleId: "",
   location: "",
-  salary: "",
   password: "",
   createLogin: true,
   deviceId: "",
@@ -260,6 +259,10 @@ function AddEmployeeFields({
   deviceUsersLoading,
   deviceUsersError,
   shiftList,
+  departmentList,
+  jobRoleList,
+  touchedFields,
+  onBlurField,
 }: {
   form: AddFormState;
   setForm: Dispatch<SetStateAction<AddFormState>>;
@@ -268,6 +271,10 @@ function AddEmployeeFields({
   deviceUsersLoading: boolean;
   deviceUsersError: string;
   shiftList: ShiftPolicyRecord[];
+  departmentList: DepartmentRecord[];
+  jobRoleList: JobRoleRecord[];
+  touchedFields: Set<string>;
+  onBlurField: (field: string) => void;
 }) {
   const [deviceUserSearch, setDeviceUserSearch] = useState("");
   const [deviceUserDropdownOpen, setDeviceUserDropdownOpen] = useState(false);
@@ -325,44 +332,55 @@ function AddEmployeeFields({
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-4">
         <Input
-          label="Full Name"
+          label="Full Name *"
           value={form.name}
           onChange={(v) => update("name", v)}
+          onBlur={() => onBlurField("name")}
+          error={touchedFields.has("name") && !form.name.trim() ? "Name is required" : undefined}
         />
         <Input
-          label="Email"
+          label="Email *"
           value={form.email}
           onChange={(v) => update("email", v)}
+          onBlur={() => onBlurField("email")}
+          error={touchedFields.has("email") && !form.email.trim() ? "Email is required" : undefined}
         />
         <Input
           label="Phone"
           value={form.phone}
           onChange={(v) => update("phone", v)}
         />
-        <Select
-          label="Department"
-          value={form.department}
-          onChange={(v) => update("department", v)}
-          options={EMPLOYEE_DEPARTMENT_OPTIONS}
-        />
-        <Input
-          label="Role"
-          value={form.role}
-          onChange={(v) => update("role", v)}
-          placeholder="e.g. HR Specialist"
-        />
+        <div>
+          <label className="text-slate-500 text-xs mb-1 block">Department</label>
+          <select
+            value={form.departmentId}
+            onChange={(e) => update("departmentId", e.target.value)}
+            className="w-full bg-slate-50 border border-slate-200 text-slate-800 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400"
+          >
+            <option value="">— None —</option>
+            {departmentList.map((d) => (
+              <option key={d.id} value={d.id}>{d.name}</option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="text-slate-500 text-xs mb-1 block">Role</label>
+          <select
+            value={form.jobRoleId}
+            onChange={(e) => update("jobRoleId", e.target.value)}
+            className="w-full bg-slate-50 border border-slate-200 text-slate-800 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400"
+          >
+            <option value="">— None —</option>
+            {jobRoleList.map((r) => (
+              <option key={r.id} value={r.id}>{r.name}</option>
+            ))}
+          </select>
+        </div>
         <Input
           label="Location"
           value={form.location}
           onChange={(v) => update("location", v)}
           placeholder="e.g. Karachi"
-        />
-        <Input
-          label="Salary"
-          type="number"
-          value={form.salary}
-          onChange={(v) => update("salary", v)}
-          placeholder="0"
         />
       </div>
 
@@ -524,10 +542,9 @@ function AddEmployeeFields({
 type EditFormState = {
   name: string;
   phone: string;
-  department: string;
-  role: string;
+  departmentId: string;
+  jobRoleId: string;
   location: string;
-  salary: string;
   status: StatusKey;
   password: string;
   deviceId: string;
@@ -539,10 +556,9 @@ function fromEmployee(e: EmployeeRecord): EditFormState {
   return {
     name: e.name,
     phone: e.phone ?? "",
-    department: e.department,
-    role: e.role,
+    departmentId: e.departmentId ?? "",
+    jobRoleId: e.jobRoleId ?? "",
     location: e.location ?? "",
-    salary: String(e.salary ?? ""),
     status: e.status,
     password: "",
     deviceId: "",
@@ -559,6 +575,10 @@ function EditEmployeeFields({
   deviceUsersLoading,
   deviceUsersError,
   shiftList,
+  departmentList,
+  jobRoleList,
+  touchedFields,
+  onBlurField,
 }: {
   form: EditFormState;
   setForm: Dispatch<SetStateAction<EditFormState>>;
@@ -567,6 +587,10 @@ function EditEmployeeFields({
   deviceUsersLoading: boolean;
   deviceUsersError: string;
   shiftList: ShiftPolicyRecord[];
+  departmentList: DepartmentRecord[];
+  jobRoleList: JobRoleRecord[];
+  touchedFields: Set<string>;
+  onBlurField: (field: string) => void;
 }) {
   const update = <K extends keyof EditFormState>(
     key: K,
@@ -578,36 +602,47 @@ function EditEmployeeFields({
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-4">
         <Input
-          label="Full Name"
+          label="Full Name *"
           value={form.name}
           onChange={(v) => update("name", v)}
+          onBlur={() => onBlurField("name")}
+          error={touchedFields.has("name") && !form.name.trim() ? "Name is required" : undefined}
         />
         <Input
           label="Phone"
           value={form.phone}
           onChange={(v) => update("phone", v)}
         />
-        <Select
-          label="Department"
-          value={form.department}
-          onChange={(v) => update("department", v)}
-          options={EMPLOYEE_DEPARTMENT_OPTIONS}
-        />
-        <Input
-          label="Role"
-          value={form.role}
-          onChange={(v) => update("role", v)}
-        />
+        <div>
+          <label className="text-slate-500 text-xs mb-1 block">Department</label>
+          <select
+            value={form.departmentId}
+            onChange={(e) => update("departmentId", e.target.value)}
+            className="w-full bg-slate-50 border border-slate-200 text-slate-800 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400"
+          >
+            <option value="">— None —</option>
+            {departmentList.map((d) => (
+              <option key={d.id} value={d.id}>{d.name}</option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="text-slate-500 text-xs mb-1 block">Role</label>
+          <select
+            value={form.jobRoleId}
+            onChange={(e) => update("jobRoleId", e.target.value)}
+            className="w-full bg-slate-50 border border-slate-200 text-slate-800 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400"
+          >
+            <option value="">— None —</option>
+            {jobRoleList.map((r) => (
+              <option key={r.id} value={r.id}>{r.name}</option>
+            ))}
+          </select>
+        </div>
         <Input
           label="Location"
           value={form.location}
           onChange={(v) => update("location", v)}
-        />
-        <Input
-          label="Salary"
-          type="number"
-          value={form.salary}
-          onChange={(v) => update("salary", v)}
         />
         <Select
           label="Status"
@@ -716,14 +751,18 @@ function Input({
   label,
   value,
   onChange,
+  onBlur,
   placeholder,
   type = "text",
+  error,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
+  onBlur?: () => void;
   placeholder?: string;
   type?: string;
+  error?: string;
 }) {
   return (
     <div>
@@ -732,9 +771,11 @@ function Input({
         type={type}
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        onBlur={onBlur}
         placeholder={placeholder}
-        className="w-full bg-slate-50 border border-slate-200 text-slate-800 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400"
+        className={`w-full bg-slate-50 border text-slate-800 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400 ${error ? "border-red-400 bg-red-50" : "border-slate-200"}`}
       />
+      {error && <p className="mt-1 text-xs text-red-500">{error}</p>}
     </div>
   );
 }
@@ -903,11 +944,15 @@ export default function Employees() {
 
   // Forms
   const [addForm, setAddForm] = useState<AddFormState>(initialAddForm);
+  const [addTouched, setAddTouched] = useState<Set<string>>(new Set());
   const [editForm, setEditForm] = useState<EditFormState | null>(null);
+  const [editTouched, setEditTouched] = useState<Set<string>>(new Set());
 
   // Linked data for pairing dropdowns
   const [deviceList, setDeviceList] = useState<DeviceRecord[]>([]);
   const [shiftList, setShiftList] = useState<ShiftPolicyRecord[]>([]);
+  const [departmentList, setDepartmentList] = useState<DepartmentRecord[]>([]);
+  const [jobRoleList, setJobRoleList] = useState<JobRoleRecord[]>([]);
   const [deviceUsers, setDeviceUsers] = useState<DeviceUser[]>([]);
   const [deviceUsersLoading, setDeviceUsersLoading] = useState(false);
   const [deviceUsersError, setDeviceUsersError] = useState("");
@@ -925,7 +970,7 @@ export default function Employees() {
     try {
       setLoading(true);
       const data = await employeeApi.list(
-        dept === ALL_DEPARTMENTS_OPTION ? undefined : { department: dept },
+        dept === ALL_DEPARTMENTS_OPTION ? undefined : { departmentId: dept },
       );
       setRows(data);
     } catch (err) {
@@ -941,6 +986,10 @@ export default function Employees() {
   useEffect(() => {
     void fetchEmployees();
   }, [fetchEmployees]);
+
+  useEffect(() => {
+    departmentsApi.list().then(setDepartmentList).catch(() => setDepartmentList([]));
+  }, []);
 
   useEffect(() => {
     if (!addAvatarFile) {
@@ -966,18 +1015,14 @@ export default function Employees() {
     return () => URL.revokeObjectURL(objectUrl);
   }, [editAvatarFile]);
 
-  // Load devices + shifts when any modal/drawer that needs them opens
+  // Load devices + shifts + departments + job roles when any modal/drawer opens
   const needLinked = showAdd || Boolean(editing);
   useEffect(() => {
     if (!needLinked) return;
-    deviceApi
-      .list()
-      .then(setDeviceList)
-      .catch(() => setDeviceList([]));
-    shiftApi
-      .list()
-      .then(setShiftList)
-      .catch(() => setShiftList([]));
+    deviceApi.list().then(setDeviceList).catch(() => setDeviceList([]));
+    shiftApi.list().then(setShiftList).catch(() => setShiftList([]));
+    departmentsApi.list().then(setDepartmentList).catch(() => setDepartmentList([]));
+    jobRolesApi.list().then(setJobRoleList).catch(() => setJobRoleList([]));
   }, [needLinked]);
 
   // Fetch device users when a device is picked
@@ -1012,20 +1057,15 @@ export default function Employees() {
         emp.name.toLowerCase().includes(search.toLowerCase()) ||
         emp.email.toLowerCase().includes(search.toLowerCase());
       const matchDept =
-        dept === ALL_DEPARTMENTS_OPTION || emp.department === dept;
+        dept === ALL_DEPARTMENTS_OPTION || emp.departmentId === dept;
       return matchSearch && matchDept;
     });
   }, [rows, search, dept, isOverlayOpen]);
 
   // ─── Create ────────────────────────────────────────────────────────────────
   async function handleAdd() {
-    if (
-      !addForm.name.trim() ||
-      !addForm.email.trim() ||
-      !addForm.role.trim() ||
-      !addForm.salary
-    ) {
-      toast("Please fill in name, email, role and salary.", "error");
+    if (!addForm.name.trim() || !addForm.email.trim()) {
+      toast("Please fill in name and email.", "error");
       return;
     }
     if (addForm.createLogin && addForm.password.trim().length < 8) {
@@ -1042,10 +1082,9 @@ export default function Employees() {
         name: addForm.name.trim(),
         email: addForm.email.trim(),
         phone: addForm.phone.trim() || undefined,
-        department: addForm.department,
-        role: addForm.role.trim(),
+        departmentId: addForm.departmentId || undefined,
+        jobRoleId: addForm.jobRoleId || undefined,
         location: addForm.location.trim() || undefined,
-        salary: Number(addForm.salary),
         createLogin: addForm.createLogin,
         tempPassword: addForm.createLogin ? addForm.password : undefined,
         deviceUserId: addForm.deviceUserId || undefined,
@@ -1120,18 +1159,17 @@ export default function Employees() {
 
   async function handleEditSave() {
     if (!editing || !editForm) return;
-    if (!editForm.name.trim() || !editForm.role.trim() || !editForm.salary) {
-      toast("Please fill in name, role and salary.", "error");
+    if (!editForm.name.trim()) {
+      toast("Please fill in the employee name.", "error");
       return;
     }
 
     const payload: Record<string, unknown> = {
       name: editForm.name.trim(),
       phone: editForm.phone.trim() || undefined,
-      department: editForm.department,
-      role: editForm.role.trim(),
+      departmentId: editForm.departmentId || undefined,
+      jobRoleId: editForm.jobRoleId || undefined,
       location: editForm.location.trim() || undefined,
-      salary: Number(editForm.salary),
       status: editForm.status,
       shiftPolicyId: editForm.shiftPolicyId || null,
       deviceUserId: editForm.deviceUserId || null,
@@ -1194,7 +1232,7 @@ export default function Employees() {
     <PageWrapper>
       <PageHeader
         title="Employee Directory"
-        subtitle={`${filtered.length} employees across ${dept === ALL_DEPARTMENTS_OPTION ? "all departments" : dept}`}
+        subtitle={`${filtered.length} employees across ${dept === ALL_DEPARTMENTS_OPTION ? "all departments" : (departmentList.find((d) => d.id === dept)?.name ?? dept)}`}
         searchPlaceholder={
           isOverlayOpen ? undefined : "Search by name or email..."
         }
@@ -1206,8 +1244,9 @@ export default function Employees() {
           onChange={(e) => setDept(e.target.value)}
           className="bg-white border border-slate-200 text-slate-700 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500/30 shadow-sm"
         >
-          {DEPARTMENT_OPTIONS.map((d) => (
-            <option key={d}>{d}</option>
+          <option value={ALL_DEPARTMENTS_OPTION}>{ALL_DEPARTMENTS_OPTION}</option>
+          {departmentList.map((d) => (
+            <option key={d.id} value={d.id}>{d.name}</option>
           ))}
         </select>
         <button
@@ -1278,10 +1317,10 @@ export default function Employees() {
                       />
                     </td>
                     <td className="px-5 py-3.5 text-slate-500 text-sm">
-                      {emp.department}
+                      {emp.department?.name ?? "—"}
                     </td>
                     <td className="px-5 py-3.5 text-slate-500 text-sm">
-                      {emp.role}
+                      {emp.jobRole?.name ?? "—"}
                     </td>
                     <td className="px-5 py-3.5 text-slate-500 text-sm">
                       {emp.location || "—"}
@@ -1341,7 +1380,7 @@ export default function Employees() {
               <p className="text-slate-900 font-semibold text-lg">
                 {viewing.name}
               </p>
-              <p className="text-slate-500 text-sm">{viewing.role}</p>
+              <p className="text-slate-500 text-sm">{viewing.jobRole?.name ?? "—"}</p>
             </div>
             <dl className="grid grid-cols-2 gap-x-6 gap-y-4 text-sm">
               <Field label="Employee ID">
@@ -1358,8 +1397,8 @@ export default function Employees() {
                 </span>
               </Field>
               <Field label="Phone">📞 {viewing.phone ?? "—"}</Field>
-              <Field label="Department">{viewing.department}</Field>
-              <Field label="Designation / Role">{viewing.role}</Field>
+              <Field label="Department">{viewing.department?.name ?? "—"}</Field>
+              <Field label="Designation / Role">{viewing.jobRole?.name ?? "—"}</Field>
               <Field label="Location">📍 {viewing.location ?? "—"}</Field>
               <Field label="Join Date">
                 {new Date(viewing.joinDate).toLocaleDateString("en-US")}
@@ -1387,6 +1426,7 @@ export default function Employees() {
         isOpen={showAdd}
         onClose={() => setShowAdd(false)}
         title="Add New Employee"
+        locked={saving}
       >
         <div className="mb-4 rounded-lg border border-teal-100 bg-teal-50 px-3 py-2 text-xs text-teal-700 flex items-center gap-2">
           <Building2 size={14} />
@@ -1466,6 +1506,10 @@ export default function Employees() {
           deviceUsersLoading={deviceUsersLoading}
           deviceUsersError={deviceUsersError}
           shiftList={shiftList}
+          departmentList={departmentList}
+          jobRoleList={jobRoleList}
+          touchedFields={addTouched}
+          onBlurField={(f) => setAddTouched((prev) => new Set(prev).add(f))}
         />
         <div className="flex justify-end gap-3 mt-5">
           <button
@@ -1476,7 +1520,8 @@ export default function Employees() {
                 addAvatarInputRef.current.value = "";
               }
             }}
-            className="px-4 py-2 text-sm text-slate-500 hover:text-slate-700"
+            disabled={saving}
+            className="px-4 py-2 text-sm text-slate-500 hover:text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed"
           >
             Cancel
           </button>
@@ -1500,6 +1545,7 @@ export default function Employees() {
             setSearch("");
           }
         }}
+        locked={saving || avatarSaving}
       >
         <SheetContent
           side="right"
@@ -1552,6 +1598,10 @@ export default function Employees() {
                   deviceUsersLoading={deviceUsersLoading}
                   deviceUsersError={deviceUsersError}
                   shiftList={shiftList}
+                  departmentList={departmentList}
+                  jobRoleList={jobRoleList}
+                  touchedFields={editTouched}
+                  onBlurField={(f) => setEditTouched((prev) => new Set(prev).add(f))}
                 />
               </div>
             )}
@@ -1563,7 +1613,8 @@ export default function Employees() {
                 setEditForm(null);
                 setSearch("");
               }}
-              className="px-4 py-2 text-sm text-slate-500 hover:text-slate-700"
+              disabled={saving || avatarSaving}
+              className="px-4 py-2 text-sm text-slate-500 hover:text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed"
             >
               Cancel
             </button>
@@ -1586,6 +1637,7 @@ export default function Employees() {
           setDeleteText("");
         }}
         title="Delete employee"
+        locked={saving}
       >
         {deleting && (
           <div className="space-y-4">
@@ -1620,7 +1672,8 @@ export default function Employees() {
                   setDeleting(null);
                   setDeleteText("");
                 }}
-                className="px-4 py-2 text-sm text-slate-500 hover:text-slate-700"
+                disabled={saving}
+                className="px-4 py-2 text-sm text-slate-500 hover:text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 Cancel
               </button>

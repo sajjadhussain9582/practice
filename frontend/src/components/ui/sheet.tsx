@@ -13,13 +13,15 @@ export function Sheet({
   open,
   onOpenChange,
   children,
+  locked = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   children: ReactNode;
+  locked?: boolean;
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={onOpenChange} locked={locked}>
       {children}
     </Dialog>
   );
