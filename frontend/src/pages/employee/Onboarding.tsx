@@ -22,7 +22,16 @@ type EmploymentEntry = {
 
 const GENDERS = ["Male", "Female", "Other"] as const;
 const MARITAL_STATUSES = ["Single", "Married", "Widowed", "Divorced"] as const;
-const BLOOD_GROUPS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"] as const;
+const BLOOD_GROUPS = [
+  "A+",
+  "A-",
+  "B+",
+  "B-",
+  "AB+",
+  "AB-",
+  "O+",
+  "O-",
+] as const;
 
 const initialEducation: EducationEntry[] = Array.from({ length: 5 }, () => ({
   degree: "",
@@ -69,8 +78,10 @@ export default function Onboarding() {
     permanentAddress: "",
   });
 
-  const [education, setEducation] = useState<EducationEntry[]>(initialEducation);
-  const [employment, setEmployment] = useState<EmploymentEntry[]>(initialEmployment);
+  const [education, setEducation] =
+    useState<EducationEntry[]>(initialEducation);
+  const [employment, setEmployment] =
+    useState<EmploymentEntry[]>(initialEmployment);
 
   const [declarations, setDeclarations] = useState({
     canContactEmployer: "Yes",
@@ -95,7 +106,11 @@ export default function Onboarding() {
     setPersonal((current) => ({ ...current, [field]: value }));
   }
 
-  function updateEducation(index: number, field: keyof EducationEntry, value: string) {
+  function updateEducation(
+    index: number,
+    field: keyof EducationEntry,
+    value: string,
+  ) {
     setEducation((current) =>
       current.map((entry, idx) =>
         idx === index ? { ...entry, [field]: value } : entry,
@@ -103,7 +118,11 @@ export default function Onboarding() {
     );
   }
 
-  function updateEmployment(index: number, field: keyof EmploymentEntry, value: string) {
+  function updateEmployment(
+    index: number,
+    field: keyof EmploymentEntry,
+    value: string,
+  ) {
     setEmployment((current) =>
       current.map((entry, idx) =>
         idx === index ? { ...entry, [field]: value } : entry,
@@ -141,7 +160,9 @@ export default function Onboarding() {
     return (
       <PageWrapper>
         <div className="max-w-4xl mx-auto bg-white border border-slate-200 rounded-xl shadow-sm p-8">
-          <h1 className="text-2xl font-bold text-slate-900 mb-4">Onboarding Submitted</h1>
+          <h1 className="text-2xl font-bold text-slate-900 mb-4">
+            Onboarding Submitted
+          </h1>
           <p className="text-slate-600 mb-6">
             Thank you for completing the onboarding form. A member of HR will
             contact you shortly to complete the handwritten signature and any
@@ -178,27 +199,96 @@ export default function Onboarding() {
         </div>
 
         <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-6">
-          <h2 className="text-lg font-semibold text-slate-900 mb-4">{stepTitle}</h2>
+          <h2 className="text-lg font-semibold text-slate-900 mb-4">
+            {stepTitle}
+          </h2>
           <form onSubmit={handleSubmit} className="space-y-6">
             {step === 1 && (
               <div className="grid gap-6 md:grid-cols-2">
                 {[
-                  { label: "Full Name", value: personal.fullName, field: "fullName" },
+                  {
+                    label: "Full Name",
+                    value: personal.fullName,
+                    field: "fullName",
+                  },
                   { label: "C.N.I.C.#", value: personal.cnic, field: "cnic" },
-                  { label: "Date of Birth", value: personal.dob, field: "dob", type: "date" },
-                  { label: "Age", value: personal.age, field: "age", type: "number" },
-                  { label: "Father’s / Husband’s Name", value: personal.fatherHusbandName, field: "fatherHusbandName" },
-                  { label: "Father’s/Husband’s Occupation", value: personal.parentOccupation, field: "parentOccupation" },
-                  { label: "Gender", value: personal.gender, field: "gender", type: "select" },
-                  { label: "Blood Group", value: personal.bloodGroup, field: "bloodGroup" },
-                  { label: "Marital Status", value: personal.maritalStatus, field: "maritalStatus", type: "select" },
-                  { label: "Religion", value: personal.religion, field: "religion" },
-                  { label: "Nationality", value: personal.nationality, field: "nationality" },
-                  { label: "Contact Number", value: personal.contactNumber, field: "contactNumber", type: "tel" },
-                  { label: "Email ID", value: personal.email, field: "email", type: "email" },
-                  { label: "Emergency Contact Person", value: personal.emergencyContactName, field: "emergencyContactName" },
-                  { label: "Emergency Relation", value: personal.emergencyContactRelation, field: "emergencyContactRelation" },
-                  { label: "Emergency Contact Number", value: personal.emergencyContactNumber, field: "emergencyContactNumber", type: "tel" },
+                  {
+                    label: "Date of Birth",
+                    value: personal.dob,
+                    field: "dob",
+                    type: "date",
+                  },
+                  {
+                    label: "Age",
+                    value: personal.age,
+                    field: "age",
+                    type: "number",
+                  },
+                  {
+                    label: "Father’s / Husband’s Name",
+                    value: personal.fatherHusbandName,
+                    field: "fatherHusbandName",
+                  },
+                  {
+                    label: "Father’s/Husband’s Occupation",
+                    value: personal.parentOccupation,
+                    field: "parentOccupation",
+                  },
+                  {
+                    label: "Gender",
+                    value: personal.gender,
+                    field: "gender",
+                    type: "select",
+                  },
+                  {
+                    label: "Blood Group",
+                    value: personal.bloodGroup,
+                    field: "bloodGroup",
+                  },
+                  {
+                    label: "Marital Status",
+                    value: personal.maritalStatus,
+                    field: "maritalStatus",
+                    type: "select",
+                  },
+                  {
+                    label: "Religion",
+                    value: personal.religion,
+                    field: "religion",
+                  },
+                  {
+                    label: "Nationality",
+                    value: personal.nationality,
+                    field: "nationality",
+                  },
+                  {
+                    label: "Contact Number",
+                    value: personal.contactNumber,
+                    field: "contactNumber",
+                    type: "tel",
+                  },
+                  {
+                    label: "Email ID",
+                    value: personal.email,
+                    field: "email",
+                    type: "email",
+                  },
+                  {
+                    label: "Emergency Contact Person",
+                    value: personal.emergencyContactName,
+                    field: "emergencyContactName",
+                  },
+                  {
+                    label: "Emergency Relation",
+                    value: personal.emergencyContactRelation,
+                    field: "emergencyContactRelation",
+                  },
+                  {
+                    label: "Emergency Contact Number",
+                    value: personal.emergencyContactNumber,
+                    field: "emergencyContactNumber",
+                    type: "tel",
+                  },
                 ].map((input) => (
                   <div key={input.field}>
                     <label className="block text-sm font-medium text-slate-700 mb-2">
@@ -207,40 +297,64 @@ export default function Onboarding() {
                     {input.type === "select" ? (
                       <select
                         value={input.value}
-                        onChange={(e) => updatePersonal(input.field as keyof typeof personal, e.target.value)}
+                        onChange={(e) =>
+                          updatePersonal(
+                            input.field as keyof typeof personal,
+                            e.target.value,
+                          )
+                        }
                         className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
                       >
-                        {input.field === "gender" && GENDERS.map((option) => (
-                          <option key={option} value={option}>{option}</option>
-                        ))}
-                        {input.field === "maritalStatus" && MARITAL_STATUSES.map((option) => (
-                          <option key={option} value={option}>{option}</option>
-                        ))}
+                        {input.field === "gender" &&
+                          GENDERS.map((option) => (
+                            <option key={option} value={option}>
+                              {option}
+                            </option>
+                          ))}
+                        {input.field === "maritalStatus" &&
+                          MARITAL_STATUSES.map((option) => (
+                            <option key={option} value={option}>
+                              {option}
+                            </option>
+                          ))}
                       </select>
                     ) : (
                       <input
                         type={input.type ?? "text"}
                         value={input.value}
-                        onChange={(e) => updatePersonal(input.field as keyof typeof personal, e.target.value)}
+                        onChange={(e) =>
+                          updatePersonal(
+                            input.field as keyof typeof personal,
+                            e.target.value,
+                          )
+                        }
                         className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
                       />
                     )}
                   </div>
                 ))}
                 <div className="md:col-span-2">
-                  <label className="block text-sm font-medium text-slate-700 mb-2">Present Address</label>
+                  <label className="block text-sm font-medium text-slate-700 mb-2">
+                    Present Address
+                  </label>
                   <textarea
                     value={personal.presentAddress}
-                    onChange={(e) => updatePersonal("presentAddress", e.target.value)}
+                    onChange={(e) =>
+                      updatePersonal("presentAddress", e.target.value)
+                    }
                     rows={3}
                     className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
                   />
                 </div>
                 <div className="md:col-span-2">
-                  <label className="block text-sm font-medium text-slate-700 mb-2">Permanent Address</label>
+                  <label className="block text-sm font-medium text-slate-700 mb-2">
+                    Permanent Address
+                  </label>
                   <textarea
                     value={personal.permanentAddress}
-                    onChange={(e) => updatePersonal("permanentAddress", e.target.value)}
+                    onChange={(e) =>
+                      updatePersonal("permanentAddress", e.target.value)
+                    }
                     rows={3}
                     className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
                   />
@@ -251,17 +365,26 @@ export default function Onboarding() {
             {step === 2 && (
               <div className="space-y-8">
                 <div>
-                  <h3 className="text-sm font-semibold text-slate-900 mb-3">Education History</h3>
+                  <h3 className="text-sm font-semibold text-slate-900 mb-3">
+                    Education History
+                  </h3>
                   <div className="space-y-4">
                     {education.map((entry, index) => (
-                      <div key={index} className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                        <div className="mb-3 text-sm font-medium text-slate-700">Record {index + 1}</div>
+                      <div
+                        key={index}
+                        className="rounded-2xl border border-slate-200 bg-slate-50 p-4"
+                      >
+                        <div className="mb-3 text-sm font-medium text-slate-700">
+                          Record {index + 1}
+                        </div>
                         <div className="grid gap-4 md:grid-cols-3">
                           <label className="block text-sm text-slate-600">
                             Degree or Certificate
                             <input
                               value={entry.degree}
-                              onChange={(e) => updateEducation(index, "degree", e.target.value)}
+                              onChange={(e) =>
+                                updateEducation(index, "degree", e.target.value)
+                              }
                               className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
                             />
                           </label>
@@ -269,7 +392,13 @@ export default function Onboarding() {
                             Institution
                             <input
                               value={entry.institution}
-                              onChange={(e) => updateEducation(index, "institution", e.target.value)}
+                              onChange={(e) =>
+                                updateEducation(
+                                  index,
+                                  "institution",
+                                  e.target.value,
+                                )
+                              }
                               className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
                             />
                           </label>
@@ -277,7 +406,13 @@ export default function Onboarding() {
                             Specialization
                             <input
                               value={entry.specialization}
-                              onChange={(e) => updateEducation(index, "specialization", e.target.value)}
+                              onChange={(e) =>
+                                updateEducation(
+                                  index,
+                                  "specialization",
+                                  e.target.value,
+                                )
+                              }
                               className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
                             />
                           </label>
@@ -288,7 +423,9 @@ export default function Onboarding() {
                             <input
                               type="month"
                               value={entry.from}
-                              onChange={(e) => updateEducation(index, "from", e.target.value)}
+                              onChange={(e) =>
+                                updateEducation(index, "from", e.target.value)
+                              }
                               className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
                             />
                           </label>
@@ -297,7 +434,9 @@ export default function Onboarding() {
                             <input
                               type="month"
                               value={entry.to}
-                              onChange={(e) => updateEducation(index, "to", e.target.value)}
+                              onChange={(e) =>
+                                updateEducation(index, "to", e.target.value)
+                              }
                               className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
                             />
                           </label>
@@ -305,7 +444,9 @@ export default function Onboarding() {
                             % / GPA
                             <input
                               value={entry.gpa}
-                              onChange={(e) => updateEducation(index, "gpa", e.target.value)}
+                              onChange={(e) =>
+                                updateEducation(index, "gpa", e.target.value)
+                              }
                               className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
                             />
                           </label>
@@ -316,17 +457,30 @@ export default function Onboarding() {
                 </div>
 
                 <div>
-                  <h3 className="text-sm font-semibold text-slate-900 mb-3">Employment History</h3>
+                  <h3 className="text-sm font-semibold text-slate-900 mb-3">
+                    Employment History
+                  </h3>
                   <div className="space-y-4">
                     {employment.map((entry, index) => (
-                      <div key={index} className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                        <div className="mb-3 text-sm font-medium text-slate-700">Record {index + 1}</div>
+                      <div
+                        key={index}
+                        className="rounded-2xl border border-slate-200 bg-slate-50 p-4"
+                      >
+                        <div className="mb-3 text-sm font-medium text-slate-700">
+                          Record {index + 1}
+                        </div>
                         <div className="grid gap-4 md:grid-cols-3">
                           <label className="block text-sm text-slate-600">
                             Organization
                             <input
                               value={entry.organization}
-                              onChange={(e) => updateEmployment(index, "organization", e.target.value)}
+                              onChange={(e) =>
+                                updateEmployment(
+                                  index,
+                                  "organization",
+                                  e.target.value,
+                                )
+                              }
                               className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
                             />
                           </label>
@@ -334,7 +488,13 @@ export default function Onboarding() {
                             Position
                             <input
                               value={entry.position}
-                              onChange={(e) => updateEmployment(index, "position", e.target.value)}
+                              onChange={(e) =>
+                                updateEmployment(
+                                  index,
+                                  "position",
+                                  e.target.value,
+                                )
+                              }
                               className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
                             />
                           </label>
@@ -342,7 +502,13 @@ export default function Onboarding() {
                             Duration
                             <input
                               value={entry.duration}
-                              onChange={(e) => updateEmployment(index, "duration", e.target.value)}
+                              onChange={(e) =>
+                                updateEmployment(
+                                  index,
+                                  "duration",
+                                  e.target.value,
+                                )
+                              }
                               className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
                             />
                           </label>
@@ -353,7 +519,9 @@ export default function Onboarding() {
                             <input
                               type="month"
                               value={entry.from}
-                              onChange={(e) => updateEmployment(index, "from", e.target.value)}
+                              onChange={(e) =>
+                                updateEmployment(index, "from", e.target.value)
+                              }
                               className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
                             />
                           </label>
@@ -362,7 +530,9 @@ export default function Onboarding() {
                             <input
                               type="month"
                               value={entry.to}
-                              onChange={(e) => updateEmployment(index, "to", e.target.value)}
+                              onChange={(e) =>
+                                updateEmployment(index, "to", e.target.value)
+                              }
                               className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
                             />
                           </label>
@@ -486,26 +656,58 @@ export default function Onboarding() {
               <div className="space-y-6">
                 <div className="grid gap-6 md:grid-cols-2">
                   <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                    <h3 className="text-sm font-semibold text-slate-900 mb-3">Personal Summary</h3>
-                    <p className="text-sm text-slate-600"><strong>Name:</strong> {personal.fullName || "—"}</p>
-                    <p className="text-sm text-slate-600"><strong>CNIC:</strong> {personal.cnic || "—"}</p>
-                    <p className="text-sm text-slate-600"><strong>DOB / Age:</strong> {personal.dob || "—"} / {personal.age || "—"}</p>
-                    <p className="text-sm text-slate-600"><strong>Gender:</strong> {personal.gender}</p>
-                    <p className="text-sm text-slate-600"><strong>Contact:</strong> {personal.contactNumber || "—"}</p>
-                    <p className="text-sm text-slate-600"><strong>Email:</strong> {personal.email || "—"}</p>
+                    <h3 className="text-sm font-semibold text-slate-900 mb-3">
+                      Personal Summary
+                    </h3>
+                    <p className="text-sm text-slate-600">
+                      <strong>Name:</strong> {personal.fullName || "—"}
+                    </p>
+                    <p className="text-sm text-slate-600">
+                      <strong>CNIC:</strong> {personal.cnic || "—"}
+                    </p>
+                    <p className="text-sm text-slate-600">
+                      <strong>DOB / Age:</strong> {personal.dob || "—"} /{" "}
+                      {personal.age || "—"}
+                    </p>
+                    <p className="text-sm text-slate-600">
+                      <strong>Gender:</strong> {personal.gender}
+                    </p>
+                    <p className="text-sm text-slate-600">
+                      <strong>Contact:</strong> {personal.contactNumber || "—"}
+                    </p>
+                    <p className="text-sm text-slate-600">
+                      <strong>Email:</strong> {personal.email || "—"}
+                    </p>
                   </div>
                   <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                    <h3 className="text-sm font-semibold text-slate-900 mb-3">Declarations</h3>
-                    <p className="text-sm text-slate-600"><strong>Contact employer:</strong> {declarations.canContactEmployer}</p>
-                    <p className="text-sm text-slate-600"><strong>Relative at company:</strong> {declarations.hasRelativeAtCompany}</p>
-                    <p className="text-sm text-slate-600"><strong>Medical condition:</strong> {declarations.hasMedicalCondition}</p>
-                    <p className="text-sm text-slate-600"><strong>Criminal record:</strong> {declarations.hasCriminalRecord}</p>
+                    <h3 className="text-sm font-semibold text-slate-900 mb-3">
+                      Declarations
+                    </h3>
+                    <p className="text-sm text-slate-600">
+                      <strong>Contact employer:</strong>{" "}
+                      {declarations.canContactEmployer}
+                    </p>
+                    <p className="text-sm text-slate-600">
+                      <strong>Relative at company:</strong>{" "}
+                      {declarations.hasRelativeAtCompany}
+                    </p>
+                    <p className="text-sm text-slate-600">
+                      <strong>Medical condition:</strong>{" "}
+                      {declarations.hasMedicalCondition}
+                    </p>
+                    <p className="text-sm text-slate-600">
+                      <strong>Criminal record:</strong>{" "}
+                      {declarations.hasCriminalRecord}
+                    </p>
                   </div>
                 </div>
                 <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                  <h3 className="text-sm font-semibold text-slate-900 mb-3">Signature Placeholder</h3>
+                  <h3 className="text-sm font-semibold text-slate-900 mb-3">
+                    Signature Placeholder
+                  </h3>
                   <p className="text-sm text-slate-600 mb-3">
-                    This is a placeholder record. Your handwritten signature will be collected later when the form is exported.
+                    This is a placeholder record. Your handwritten signature
+                    will be collected later when the form is exported.
                   </p>
                   <label className="block text-sm text-slate-600">
                     Name for signature placeholder
@@ -534,7 +736,8 @@ export default function Onboarding() {
                       }
                       className="h-4 w-4 rounded border-slate-300 text-teal-600 focus:ring-teal-500"
                     />
-                    I certify that all information provided is true, correct, and complete to the best of my knowledge.
+                    I certify that all information provided is true, correct,
+                    and complete to the best of my knowledge.
                   </label>
                 </div>
               </div>

@@ -29,7 +29,7 @@ const hrAdminMainNav = [
   { to: "/attendance", icon: Clock, label: "Attendance" },
   { to: "/overtime-adjustments", icon: Timer, label: "OT & Adjustments" },
   { to: "/configuration", icon: SlidersHorizontal, label: "Configuration" },
-  { to: "/payroll", icon: DollarSign, label: "Payroll" },
+  // { to: "/payroll", icon: DollarSign, label: "Payroll" },
   { to: "/documents", icon: FileText, label: "Documents" },
   { to: "/leave", icon: CalendarDays, label: "Leave Management" },
 ];
