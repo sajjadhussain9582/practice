@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Users, Clock, DollarSign, CalendarDays, Briefcase, Check, X, Paperclip } from 'lucide-react';
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, PieChart, Pie, Cell } from 'recharts';
 import { StatCard, PageWrapper, Badge } from '../components/ui';
 import { dashboard, leave, payroll, type HrAdminDashboardStats, type LeaveRequestSummary } from '../lib/api';
 import { formatShortDate, leaveTypeLabel } from '../lib/employeeAdapters';
@@ -12,6 +12,7 @@ type PayrollRecord = {
 };
 
 const activityDots = ['bg-teal-500', 'bg-blue-500', 'bg-purple-500', 'bg-amber-500', 'bg-rose-500'];
+const summaryColors = ['#14b8a6', '#0ea5e9', '#a855f7', '#f59e0b', '#ef4444'];
 
 function getCurrentMonthLabel() {
   return new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' }).format(new Date());
@@ -158,42 +159,93 @@ export default function HrDashboard() {
         <p className="text-slate-500 text-sm mt-0.5">Organization-wide HR overview for today.</p>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6 stagger-children">
-        <StatCard
-          gradient
-          title="Total Employees"
-          value={stats.totalEmployees}
-          subtitle={`${stats.activeEmployees} active right now`}
-          icon={<Users size={18} />}
-        />
-        <StatCard
-          title="Present Today"
-          value={stats.presentToday}
-          subtitle={`${stats.attendanceRate}% attendance rate`}
-          subtitleColor="text-teal-600"
-          iconBg="bg-blue-50"
-          icon={<Clock size={18} className="text-blue-600" />}
-        />
-        <StatCard
-          title="Pending Leaves"
-          value={stats.pendingLeaves}
-          subtitle={stats.pendingLeaves > 0 ? 'Needs review' : 'All clear'}
-          subtitleColor="text-amber-600"
-          iconBg="bg-amber-50"
-          icon={<CalendarDays size={18} className="text-amber-600" />}
-        />
-        <StatCard
-          title="Payroll This Month"
-          value={formatCurrency(currentMonthPayroll)}
-          subtitle={`${processedPayrollCount}/${payrollRecords.length} records processed`}
-          subtitleColor="text-teal-600"
-          iconBg="bg-green-50"
-          icon={<DollarSign size={18} className="text-green-600" />}
-        />
-      </div>
+      <div className="grid grid-cols-1 gap-4 mb-6 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-3 lg:col-span-3">
+          <StatCard
+            gradient
+            title="Total Employees"
+            value={stats.totalEmployees}
+            subtitle={`${stats.activeEmployees} active right now`}
+            icon={<Users size={18} />}
+          />
+          <StatCard
+            title="Present Today"
+            value={stats.presentToday}
+            subtitle={`${stats.attendanceRate}% attendance rate`}
+            subtitleColor="text-teal-600"
+            iconBg="bg-blue-50"
+            icon={<Clock size={18} className="text-blue-600" />}
+          />
+          <StatCard
+            title="Pending Leaves"
+            value={stats.pendingLeaves}
+            subtitle={stats.pendingLeaves > 0 ? 'Needs review' : 'All clear'}
+            subtitleColor="text-amber-600"
+            iconBg="bg-amber-50"
+            icon={<CalendarDays size={18} className="text-amber-600" />}
+          />
+        </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6 section-enter">
-        <div className="lg:col-span-2 bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
+        <div className="lg:row-span-2 bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <p className="text-slate-800 font-semibold">Employee distribution</p>
+              <p className="text-slate-400 text-xs">Department headcount summary</p>
+            </div>
+            <div className="text-xs text-slate-500">{stats.departmentCounts.length} departments</div>
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-[200px_1fr]">
+            <div className="h-56">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={stats.departmentCounts}
+                    dataKey="count"
+                    nameKey="dept"
+                    innerRadius={56}
+                    outerRadius={80}
+                    paddingAngle={4}
+                  >
+                    {stats.departmentCounts.map((item, index) => (
+                      <Cell key={item.dept} fill={summaryColors[index % summaryColors.length]} />
+                    ))}
+                  </Pie>
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+
+            <div className="flex flex-col justify-between">
+              <div className="rounded-3xl bg-slate-50 p-4 text-center">
+                <p className="text-slate-500 text-xs">Total employees</p>
+                <p className="text-slate-900 text-3xl font-semibold">{stats.totalEmployees}</p>
+              </div>
+
+              <div className="space-y-2">
+                {stats.departmentCounts.slice(0, 5).map((department, index) => (
+                  <div key={department.dept} className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className="inline-flex h-2.5 w-2.5 rounded-full"
+                        style={{ backgroundColor: summaryColors[index % summaryColors.length] }}
+                      />
+                      <p className="text-slate-700 text-sm truncate">{department.dept}</p>
+                    </div>
+                    <p className="text-slate-500 text-sm font-semibold">{department.count}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <p className="mt-4 text-xs text-slate-400">
+            {stats.departmentCounts.length > 5
+              ? `${stats.departmentCounts.length - 5}+ more departments shown in breakdown.`
+              : 'All departments shown.'}
+          </p>
+        </div>
+
+        <div className="lg:col-span-3 bg-white border border-slate-200 rounded-xl p-5 shadow-sm section-enter">
           <div className="flex items-center justify-between mb-4">
             <div>
               <p className="text-slate-800 font-semibold">Department Headcount</p>
@@ -218,8 +270,7 @@ export default function HrDashboard() {
           </ResponsiveContainer>
         </div>
 
-        {/* Leave Requests panel */}
-        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm flex flex-col">
+        <div className="lg:col-span-3 bg-white border border-slate-200 rounded-xl p-5 shadow-sm flex flex-col">
           <div className="flex items-center justify-between mb-3">
             <div>
               <p className="text-slate-800 font-semibold">Leave Requests</p>
