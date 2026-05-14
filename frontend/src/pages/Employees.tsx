@@ -91,6 +91,11 @@ function generatePassword(length = 12): string {
   return chars.sort(() => Math.random() - 0.5).join("");
 }
 
+function isValidEmail(email: string): boolean {
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  return emailRegex.test(email);
+}
+
 // ─── Reusable password input with eye-toggle + auto-generate ─────────────────
 function PasswordField({
   value,
@@ -226,10 +231,8 @@ function ActionsMenu({
 type AddFormState = {
   name: string;
   email: string;
-  phone: string;
   departmentId: string;
   jobRoleId: string;
-  location: string;
   password: string;
   createLogin: boolean;
   deviceId: string;
@@ -240,10 +243,8 @@ type AddFormState = {
 const initialAddForm: AddFormState = {
   name: "",
   email: "",
-  phone: "",
   departmentId: "",
   jobRoleId: "",
-  location: "",
   password: "",
   createLogin: true,
   deviceId: "",
@@ -343,12 +344,13 @@ function AddEmployeeFields({
           value={form.email}
           onChange={(v) => update("email", v)}
           onBlur={() => onBlurField("email")}
-          error={touchedFields.has("email") && !form.email.trim() ? "Email is required" : undefined}
-        />
-        <Input
-          label="Phone"
-          value={form.phone}
-          onChange={(v) => update("phone", v)}
+          error={
+            touchedFields.has("email") && !form.email.trim()
+              ? "Email is required"
+              : touchedFields.has("email") && !isValidEmail(form.email)
+              ? "Invalid email format"
+              : undefined
+          }
         />
         <div>
           <label className="text-slate-500 text-xs mb-1 block">Department</label>
@@ -376,12 +378,6 @@ function AddEmployeeFields({
             ))}
           </select>
         </div>
-        <Input
-          label="Location"
-          value={form.location}
-          onChange={(v) => update("location", v)}
-          placeholder="e.g. Karachi"
-        />
       </div>
 
       <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
@@ -1075,16 +1071,18 @@ export default function Employees() {
       );
       return;
     }
+    if (!isValidEmail(addForm.email.trim())) {
+      toast("Invalid email format.", "error");
+      return;
+    }
 
     try {
       setSaving(true);
       const created = await employeeApi.create({
         name: addForm.name.trim(),
         email: addForm.email.trim(),
-        phone: addForm.phone.trim() || undefined,
         departmentId: addForm.departmentId || undefined,
         jobRoleId: addForm.jobRoleId || undefined,
-        location: addForm.location.trim() || undefined,
         createLogin: addForm.createLogin,
         tempPassword: addForm.createLogin ? addForm.password : undefined,
         deviceUserId: addForm.deviceUserId || undefined,
@@ -1434,69 +1432,6 @@ export default function Employees() {
             Employee will be created in:{" "}
             <strong>{user?.org?.name ?? "current organization"}</strong>
           </span>
-        </div>
-        <input
-          ref={addAvatarInputRef}
-          type="file"
-          accept="image/*"
-          className="hidden"
-          onChange={(event) =>
-            setAddAvatarFile(event.target.files?.[0] ?? null)
-          }
-        />
-        <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
-          <div className="flex items-center gap-4">
-            {addAvatarPreview ? (
-              <img
-                src={addAvatarPreview}
-                alt={addAvatarFile?.name ?? "Selected avatar"}
-                className="h-16 w-16 rounded-full border border-slate-200 object-cover"
-              />
-            ) : (
-              <div className="flex h-16 w-16 items-center justify-center rounded-full bg-teal-100 text-lg font-bold text-teal-700">
-                {avatarFor(addForm.name || "Employee")}
-              </div>
-            )}
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium text-slate-700">
-                Profile photo
-              </p>
-              <p className="mt-0.5 text-xs text-slate-400">
-                Optional now. If you choose one, it uploads right after the
-                employee is created.
-              </p>
-              {addAvatarFile && (
-                <p className="mt-1 truncate text-xs text-slate-500">
-                  {addAvatarFile.name}
-                </p>
-              )}
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => addAvatarInputRef.current?.click()}
-                className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:border-teal-300 hover:text-teal-700"
-              >
-                <Camera size={14} />
-                {addAvatarFile ? "Change" : "Upload"}
-              </button>
-              {addAvatarFile && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAddAvatarFile(null);
-                    if (addAvatarInputRef.current) {
-                      addAvatarInputRef.current.value = "";
-                    }
-                  }}
-                  className="rounded-full p-2 text-slate-400 hover:bg-white hover:text-slate-700"
-                  aria-label="Remove selected avatar"
-                >
-                  <X size={14} />
-                </button>
-              )}
-            </div>
-          </div>
         </div>
         <AddEmployeeFields
           form={addForm}

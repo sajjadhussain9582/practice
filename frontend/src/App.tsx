@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import type { ReactNode } from "react";
 import { AuthProvider } from "./context/AuthProvider";
 import { useAuth } from "./context/useAuth";
@@ -82,9 +82,20 @@ function StaffDashboard() {
 
 function EmployeeGuard({ children }: { children: ReactNode }) {
   const { session, user, authReady } = useAuth();
+  const location = useLocation();
   if (!authReady) return <RouteLoading />;
   if (!session?.access_token) return <Navigate to="/login" replace />;
   if (isStaffRole(user?.role)) return <Navigate to="/" replace />;
+
+  const isOnboardingPath = location.pathname.startsWith("/onboarding");
+
+  if (user?.onboardingCompleted === false && !isOnboardingPath) {
+    return <Navigate to="/onboarding" replace />;
+  }
+  if (user?.onboardingCompleted === true && isOnboardingPath) {
+    return <Navigate to="/employee" replace />;
+  }
+
   return <>{children}</>;
 }
 

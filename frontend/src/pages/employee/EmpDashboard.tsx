@@ -56,6 +56,17 @@ type MyStats = {
   latestPayroll: { month: string; netPay: number; status: string } | null;
 };
 
+function formatSessionSeconds(
+  clockIn: string,
+  clockOut: string | null,
+): string | null {
+  const start = new Date(clockIn).getTime();
+  const end = clockOut ? new Date(clockOut).getTime() : Date.now();
+  if (Number.isNaN(start) || Number.isNaN(end) || end < start) return null;
+  const seconds = Math.round((end - start) / 1000);
+  return seconds < 60 ? `${seconds}s` : `${Math.round(seconds / 60)}m`;
+}
+
 export default function EmpDashboard() {
   const { user, isAuthenticated } = useAuth();
   const [emp, setEmp] = useState<EmpProfile | null>(null);
@@ -122,12 +133,20 @@ export default function EmpDashboard() {
     void refresh();
   }, [refresh]);
 
-  const clockedIn = Boolean(
-    stats?.todayRecord?.clockIn && !stats?.todayRecord?.clockOut,
-  );
-  const clockTime = stats?.todayRecord?.clockIn
-    ? formatTimeFull(stats.todayRecord.clockIn)
+  const todayRecord = stats?.todayRecord;
+  const clockedIn = Boolean(todayRecord?.clockIn && !todayRecord?.clockOut);
+  const clockTime = todayRecord?.clockIn
+    ? formatTimeFull(todayRecord.clockIn)
     : null;
+  const sessionDuration =
+    todayRecord?.clockIn && todayRecord.clockOut
+      ? formatSessionSeconds(todayRecord.clockIn, todayRecord.clockOut)
+      : null;
+  const statusSubtitle = clockedIn
+    ? `Since ${clockTime}`
+    : sessionDuration
+    ? `Worked ${sessionDuration}`
+    : "Haven't clocked in yet";
 
   async function handleClock() {
     if (!isAuthenticated || user?.role !== "EMPLOYEE") return;
@@ -241,9 +260,9 @@ export default function EmpDashboard() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <StatCard
           title="Today's Status"
-          value={clockedIn ? "Clocked In" : "Not Clocked In"}
-          subtitle={clockTime ? `Since ${clockTime}` : "Haven't clocked in yet"}
-          subtitleColor={clockedIn ? "text-emerald-500" : "text-amber-500"}
+          value={clockedIn ? "Clocked In" : sessionDuration ? "Checked In" : "Not Clocked In"}
+          subtitle={statusSubtitle}
+          subtitleColor={clockedIn ? "text-emerald-500" : sessionDuration ? "text-blue-500" : "text-amber-500"}
           icon={<Clock size={20} className="text-teal-600" />}
           iconBg="bg-teal-50"
         />

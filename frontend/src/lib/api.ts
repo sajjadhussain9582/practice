@@ -54,7 +54,29 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 
   if (!res.ok) {
     const body = await res.json().catch(() => ({ error: "Request failed" }));
-    throw new Error(body.error ?? `HTTP ${res.status}`);
+    if (body.error) {
+      if (typeof body.error === 'string') {
+        throw new Error(body.error);
+      } else {
+        // Handle validation errors
+        const errors: string[] = [];
+        if (body.error.fieldErrors) {
+          Object.values(body.error.fieldErrors).forEach((fieldErrors: any) => {
+            if (Array.isArray(fieldErrors)) {
+              errors.push(...fieldErrors);
+            }
+          });
+        }
+        if (body.error.formErrors && Array.isArray(body.error.formErrors)) {
+          errors.push(...body.error.formErrors);
+        }
+        if (errors.length > 0) {
+          throw new Error(errors.join(', '));
+        }
+        throw new Error(JSON.stringify(body.error));
+      }
+    }
+    throw new Error(`HTTP ${res.status}`);
   }
 
   return res.json() as Promise<T>;
@@ -99,9 +121,37 @@ export interface LoginResponse {
     orgId: string | null;
     employeeId: string | null;
     mustResetPassword: boolean;
+    onboardingCompleted: boolean;
     org: { id: string; name: string; slug: string } | null;
   };
 }
+
+export type OnboardingDocRecord = {
+  id: string;
+  name: string;
+  fileUrl: string | null;
+  type: string;
+  size: string | null;
+};
+
+export type OnboardingSubmitPayload = {
+  tempSessionId: string;
+  education: Array<{
+    degree: string;
+    institution: string;
+    specialization?: string;
+    gpa?: number;
+    from: string;
+    to: string;
+  }>;
+  employment: Array<{
+    organization: string;
+    position: string;
+    from: string;
+    to: string;
+    duration?: string;
+  }>;
+};
 
 export interface OrganizationSummary {
   id: string;
@@ -865,6 +915,32 @@ export const leavePolicies = {
   remove: (id: string) =>
     request<{ message: string }>(`/api/leave-policies/${id}`, {
       method: "DELETE",
+    }),
+};
+
+// ─── Onboarding ───────────────────────────────────────────────────────────────
+export const onboarding = {
+  uploadDoc: (tempSessionId: string, file: File) => {
+    const formData = new FormData();
+    formData.set("file", file);
+    formData.set("tempSessionId", tempSessionId);
+    formData.set("name", file.name);
+    formData.set("type", file.name.split(".").pop()?.toUpperCase() ?? "FILE");
+    formData.set("size", String(file.size));
+    return requestFormData<OnboardingDocRecord>(
+      "/api/onboarding/documents",
+      formData,
+      { method: "POST" },
+    );
+  },
+  deleteDoc: (id: string) =>
+    request<{ success: boolean }>(`/api/onboarding/documents/${id}`, {
+      method: "DELETE",
+    }),
+  submit: (payload: OnboardingSubmitPayload) =>
+    request<{ success: boolean }>("/api/onboarding/submit", {
+      method: "POST",
+      body: JSON.stringify(payload),
     }),
 };
 

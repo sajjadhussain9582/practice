@@ -173,6 +173,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return updatedUser;
   }
 
+  async function refreshUser(): Promise<void> {
+    const appUser = await apiAuth.me();
+    if (appUser) {
+      setUser(appUser);
+      writeCachedUser(appUser);
+    }
+  }
+
   const logout = useCallback(async () => {
     if (isSupabaseConfigured()) {
       await getSupabase().auth.signOut();
@@ -193,6 +201,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         login,
         selectOrganization,
         logout,
+        refreshUser,
         isAuthenticated,
         authReady,
       }}

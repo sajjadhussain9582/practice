@@ -1,7 +1,19 @@
-import { type FormEvent, useState } from "react";
+import {
+  type ChangeEvent,
+  type FormEvent,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { useNavigate } from "react-router-dom";
+import { FileText, ImageIcon, File, X, Plus, Upload } from "lucide-react";
 import { PageWrapper, PageHeader } from "../../components/ui";
 import { useToast } from "../../components/Toast";
+import { useAuth } from "../../context/useAuth";
+import {
+  onboarding as onboardingApi,
+  type OnboardingDocRecord,
+} from "../../lib/api";
 
 type EducationEntry = {
   degree: string;
@@ -33,29 +45,55 @@ const BLOOD_GROUPS = [
   "O-",
 ] as const;
 
-const initialEducation: EducationEntry[] = Array.from({ length: 5 }, () => ({
-  degree: "",
-  institution: "",
-  from: "",
-  to: "",
-  gpa: "",
-  specialization: "",
-}));
+function emptyEducation(): EducationEntry {
+  return {
+    degree: "",
+    institution: "",
+    from: "",
+    to: "",
+    gpa: "",
+    specialization: "",
+  };
+}
 
-const initialEmployment: EmploymentEntry[] = Array.from({ length: 5 }, () => ({
-  organization: "",
-  position: "",
-  from: "",
-  to: "",
-  duration: "",
-}));
+function emptyEmployment(): EmploymentEntry {
+  return { organization: "", position: "", from: "", to: "", duration: "" };
+}
+
+function getDocIcon(type: string) {
+  const t = type.toLowerCase();
+  if (t === "pdf" || t === "doc" || t === "docx")
+    return <FileText size={16} className="text-slate-400 shrink-0" />;
+  if (t === "jpg" || t === "jpeg" || t === "png" || t === "gif" || t === "webp")
+    return <ImageIcon size={16} className="text-slate-400 shrink-0" />;
+  return <File size={16} className="text-slate-400 shrink-0" />;
+}
+
+function formatBytes(bytes: string | null): string {
+  if (!bytes) return "";
+  const n = parseInt(bytes, 10);
+  if (isNaN(n)) return bytes;
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
 
 export default function Onboarding() {
   const navigate = useNavigate();
   const toast = useToast();
+  const { refreshUser } = useAuth();
   const [step, setStep] = useState(1);
   const [submitted, setSubmitted] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+  const [stepErrors, setStepErrors] = useState<string[]>([]);
+  const submittedRef = useRef(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const [tempSessionId] = useState<string>(() => crypto.randomUUID());
+  const [onboardingDocs, setOnboardingDocs] = useState<OnboardingDocRecord[]>(
+    [],
+  );
 
   const [personal, setPersonal] = useState({
     fullName: "",
@@ -78,10 +116,12 @@ export default function Onboarding() {
     permanentAddress: "",
   });
 
-  const [education, setEducation] =
-    useState<EducationEntry[]>(initialEducation);
-  const [employment, setEmployment] =
-    useState<EmploymentEntry[]>(initialEmployment);
+  const [education, setEducation] = useState<EducationEntry[]>([
+    emptyEducation(),
+  ]);
+  const [employment, setEmployment] = useState<EmploymentEntry[]>([
+    emptyEmployment(),
+  ]);
 
   const [declarations, setDeclarations] = useState({
     canContactEmployer: "Yes",
@@ -92,8 +132,25 @@ export default function Onboarding() {
     hasCriminalRecord: "No",
     criminalDetails: "",
     certify: false,
-    signatureName: "",
   });
+
+  // Clean up any uploaded docs if user navigates away without submitting
+  const onboardingDocsRef = useRef(onboardingDocs);
+  useEffect(() => {
+    onboardingDocsRef.current = onboardingDocs;
+  }, [onboardingDocs]);
+
+  useEffect(() => {
+    return () => {
+      if (!submittedRef.current && onboardingDocsRef.current.length > 0) {
+        void Promise.all(
+          onboardingDocsRef.current.map((doc) =>
+            onboardingApi.deleteDoc(doc.id),
+          ),
+        );
+      }
+    };
+  }, []);
 
   const stepTitle =
     step === 1
@@ -130,12 +187,91 @@ export default function Onboarding() {
     );
   }
 
-  function nextStep() {
+  function addEducation() {
+    setEducation((prev) => [...prev, emptyEducation()]);
+  }
+
+  function removeEducation(index: number) {
+    if (education.length <= 1) return;
+    setEducation((prev) => prev.filter((_, i) => i !== index));
+  }
+
+  function addEmployment() {
+    setEmployment((prev) => [...prev, emptyEmployment()]);
+  }
+
+  function removeEmployment(index: number) {
+    if (employment.length <= 1) return;
+    setEmployment((prev) => prev.filter((_, i) => i !== index));
+  }
+
+  function validateStep2(): string[] {
+    const errors: string[] = [];
+    const yearRe = /^\d{4}$/;
+    education.forEach((e, i) => {
+      if (!e.degree.trim())
+        errors.push(`Education ${i + 1}: degree is required`);
+      if (!e.institution.trim())
+        errors.push(`Education ${i + 1}: institution is required`);
+      if (!yearRe.test(e.from))
+        errors.push(`Education ${i + 1}: "From" must be a 4-digit year`);
+      if (!yearRe.test(e.to))
+        errors.push(`Education ${i + 1}: "To" must be a 4-digit year`);
+    });
+    employment.forEach((e, i) => {
+      if (!e.organization.trim())
+        errors.push(`Employment ${i + 1}: organization is required`);
+      if (!e.position.trim())
+        errors.push(`Employment ${i + 1}: position is required`);
+      if (!yearRe.test(e.from))
+        errors.push(`Employment ${i + 1}: "From" must be a 4-digit year`);
+      if (!yearRe.test(e.to))
+        errors.push(`Employment ${i + 1}: "To" must be a 4-digit year`);
+    });
+    return errors;
+  }
+
+  function handleNextStep() {
+    if (step === 2) {
+      const errors = validateStep2();
+      if (errors.length > 0) {
+        setStepErrors(errors);
+        return;
+      }
+    }
+    setStepErrors([]);
     if (step < 3) setStep(step + 1);
   }
 
   function previousStep() {
+    setStepErrors([]);
     if (step > 1) setStep(step - 1);
+  }
+
+  async function handleDocUpload(e: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files ?? []);
+    if (!files.length) return;
+    setIsUploading(true);
+    try {
+      const results = await Promise.all(
+        files.map((file) => onboardingApi.uploadDoc(tempSessionId, file)),
+      );
+      setOnboardingDocs((prev) => [...prev, ...results]);
+    } catch (err) {
+      toast((err as Error).message, "error");
+    } finally {
+      setIsUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  }
+
+  async function handleDeleteDoc(id: string) {
+    try {
+      await onboardingApi.deleteDoc(id);
+      setOnboardingDocs((prev) => prev.filter((d) => d.id !== id));
+    } catch (err) {
+      toast((err as Error).message, "error");
+    }
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -144,16 +280,36 @@ export default function Onboarding() {
       toast("Please certify the form before submitting.", "error");
       return;
     }
-    if (!declarations.signatureName.trim()) {
-      toast("Please enter your name for the signature placeholder.", "error");
-      return;
-    }
 
     setIsSubmitting(true);
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    setIsSubmitting(false);
-    setSubmitted(true);
-    toast("Onboarding form submitted successfully.", "success");
+    try {
+      await onboardingApi.submit({
+        tempSessionId,
+        education: education.map((e) => ({
+          degree: e.degree,
+          institution: e.institution,
+          specialization: e.specialization || undefined,
+          gpa: e.gpa ? parseFloat(e.gpa) : undefined,
+          from: e.from,
+          to: e.to,
+        })),
+        employment: employment.map((e) => ({
+          organization: e.organization,
+          position: e.position,
+          from: e.from,
+          to: e.to,
+          duration: e.duration || undefined,
+        })),
+      });
+      submittedRef.current = true;
+      await refreshUser();
+      setSubmitted(true);
+      toast("Onboarding form submitted successfully.", "success");
+    } catch (err) {
+      toast((err as Error).message, "error");
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   if (submitted) {
@@ -165,15 +321,14 @@ export default function Onboarding() {
           </h1>
           <p className="text-slate-600 mb-6">
             Thank you for completing the onboarding form. A member of HR will
-            contact you shortly to complete the handwritten signature and any
-            follow-up details.
+            review your submission and be in touch shortly.
           </p>
           <button
             type="button"
             onClick={() => navigate("/employee")}
             className="inline-flex items-center justify-center rounded-lg bg-teal-500 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-600"
           >
-            Back to Dashboard
+            Go to Dashboard
           </button>
         </div>
       </PageWrapper>
@@ -203,6 +358,7 @@ export default function Onboarding() {
             {stepTitle}
           </h2>
           <form onSubmit={handleSubmit} className="space-y-6">
+            {/* ── Step 1: Personal Details ── */}
             {step === 1 && (
               <div className="grid gap-6 md:grid-cols-2">
                 {[
@@ -225,12 +381,12 @@ export default function Onboarding() {
                     type: "number",
                   },
                   {
-                    label: "Father’s / Husband’s Name",
+                    label: "Father's / Husband's Name",
                     value: personal.fatherHusbandName,
                     field: "fatherHusbandName",
                   },
                   {
-                    label: "Father’s/Husband’s Occupation",
+                    label: "Father's/Husband's Occupation",
                     value: personal.parentOccupation,
                     field: "parentOccupation",
                   },
@@ -362,8 +518,10 @@ export default function Onboarding() {
               </div>
             )}
 
+            {/* ── Step 2: Education & Employment ── */}
             {step === 2 && (
               <div className="space-y-8">
+                {/* Education */}
                 <div>
                   <h3 className="text-sm font-semibold text-slate-900 mb-3">
                     Education History
@@ -374,8 +532,19 @@ export default function Onboarding() {
                         key={index}
                         className="rounded-2xl border border-slate-200 bg-slate-50 p-4"
                       >
-                        <div className="mb-3 text-sm font-medium text-slate-700">
-                          Record {index + 1}
+                        <div className="mb-3 flex items-center justify-between">
+                          <span className="text-sm font-medium text-slate-700">
+                            Record {index + 1}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => removeEducation(index)}
+                            disabled={education.length === 1}
+                            className="rounded p-1 text-slate-400 hover:text-red-500 disabled:cursor-not-allowed disabled:opacity-30"
+                            aria-label="Remove education record"
+                          >
+                            <X size={14} />
+                          </button>
                         </div>
                         <div className="grid gap-4 md:grid-cols-3">
                           <label className="block text-sm text-slate-600">
@@ -383,7 +552,11 @@ export default function Onboarding() {
                             <input
                               value={entry.degree}
                               onChange={(e) =>
-                                updateEducation(index, "degree", e.target.value)
+                                updateEducation(
+                                  index,
+                                  "degree",
+                                  e.target.value,
+                                )
                               }
                               className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
                             />
@@ -419,9 +592,11 @@ export default function Onboarding() {
                         </div>
                         <div className="mt-4 grid gap-4 md:grid-cols-3">
                           <label className="block text-sm text-slate-600">
-                            From
+                            From (year)
                             <input
-                              type="month"
+                              type="text"
+                              placeholder="YYYY"
+                              maxLength={4}
                               value={entry.from}
                               onChange={(e) =>
                                 updateEducation(index, "from", e.target.value)
@@ -430,9 +605,11 @@ export default function Onboarding() {
                             />
                           </label>
                           <label className="block text-sm text-slate-600">
-                            To
+                            To (year)
                             <input
-                              type="month"
+                              type="text"
+                              placeholder="YYYY"
+                              maxLength={4}
                               value={entry.to}
                               onChange={(e) =>
                                 updateEducation(index, "to", e.target.value)
@@ -454,8 +631,16 @@ export default function Onboarding() {
                       </div>
                     ))}
                   </div>
+                  <button
+                    type="button"
+                    onClick={addEducation}
+                    className="mt-3 inline-flex items-center gap-2 rounded-lg border border-dashed border-slate-300 bg-white px-4 py-2 text-sm text-slate-600 hover:bg-slate-50"
+                  >
+                    <Plus size={14} /> Add Education
+                  </button>
                 </div>
 
+                {/* Employment */}
                 <div>
                   <h3 className="text-sm font-semibold text-slate-900 mb-3">
                     Employment History
@@ -466,8 +651,19 @@ export default function Onboarding() {
                         key={index}
                         className="rounded-2xl border border-slate-200 bg-slate-50 p-4"
                       >
-                        <div className="mb-3 text-sm font-medium text-slate-700">
-                          Record {index + 1}
+                        <div className="mb-3 flex items-center justify-between">
+                          <span className="text-sm font-medium text-slate-700">
+                            Record {index + 1}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => removeEmployment(index)}
+                            disabled={employment.length === 1}
+                            className="rounded p-1 text-slate-400 hover:text-red-500 disabled:cursor-not-allowed disabled:opacity-30"
+                            aria-label="Remove employment record"
+                          >
+                            <X size={14} />
+                          </button>
                         </div>
                         <div className="grid gap-4 md:grid-cols-3">
                           <label className="block text-sm text-slate-600">
@@ -515,9 +711,11 @@ export default function Onboarding() {
                         </div>
                         <div className="mt-4 grid gap-4 md:grid-cols-2">
                           <label className="block text-sm text-slate-600">
-                            From
+                            From (year)
                             <input
-                              type="month"
+                              type="text"
+                              placeholder="YYYY"
+                              maxLength={4}
                               value={entry.from}
                               onChange={(e) =>
                                 updateEmployment(index, "from", e.target.value)
@@ -526,9 +724,11 @@ export default function Onboarding() {
                             />
                           </label>
                           <label className="block text-sm text-slate-600">
-                            To
+                            To (year)
                             <input
-                              type="month"
+                              type="text"
+                              placeholder="YYYY"
+                              maxLength={4}
                               value={entry.to}
                               onChange={(e) =>
                                 updateEmployment(index, "to", e.target.value)
@@ -540,8 +740,16 @@ export default function Onboarding() {
                       </div>
                     ))}
                   </div>
+                  <button
+                    type="button"
+                    onClick={addEmployment}
+                    className="mt-3 inline-flex items-center gap-2 rounded-lg border border-dashed border-slate-300 bg-white px-4 py-2 text-sm text-slate-600 hover:bg-slate-50"
+                  >
+                    <Plus size={14} /> Add Employment
+                  </button>
                 </div>
 
+                {/* Declarations */}
                 <div className="grid gap-6 md:grid-cols-2">
                   <label className="block text-sm text-slate-600">
                     May we inquire with your present employer?
@@ -649,9 +857,21 @@ export default function Onboarding() {
                     />
                   </label>
                 </div>
+
+                {/* Inline step errors */}
+                {stepErrors.length > 0 && (
+                  <ul className="space-y-1 rounded-lg border border-red-200 bg-red-50 px-4 py-3">
+                    {stepErrors.map((err) => (
+                      <li key={err} className="text-sm text-red-600">
+                        {err}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             )}
 
+            {/* ── Step 3: Review & Submit ── */}
             {step === 3 && (
               <div className="space-y-6">
                 <div className="grid gap-6 md:grid-cols-2">
@@ -673,7 +893,8 @@ export default function Onboarding() {
                       <strong>Gender:</strong> {personal.gender}
                     </p>
                     <p className="text-sm text-slate-600">
-                      <strong>Contact:</strong> {personal.contactNumber || "—"}
+                      <strong>Contact:</strong>{" "}
+                      {personal.contactNumber || "—"}
                     </p>
                     <p className="text-sm text-slate-600">
                       <strong>Email:</strong> {personal.email || "—"}
@@ -701,28 +922,65 @@ export default function Onboarding() {
                     </p>
                   </div>
                 </div>
+
+                {/* Documents upload */}
                 <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                  <h3 className="text-sm font-semibold text-slate-900 mb-3">
-                    Signature Placeholder
+                  <h3 className="text-sm font-semibold text-slate-900 mb-3 flex items-center gap-2">
+                    Onboarding Documents
+                    {onboardingDocs.length > 0 && (
+                      <span className="rounded-full bg-teal-100 px-2 py-0.5 text-xs text-teal-700">
+                        {onboardingDocs.length} attached
+                      </span>
+                    )}
                   </h3>
-                  <p className="text-sm text-slate-600 mb-3">
-                    This is a placeholder record. Your handwritten signature
-                    will be collected later when the form is exported.
-                  </p>
-                  <label className="block text-sm text-slate-600">
-                    Name for signature placeholder
-                    <input
-                      value={declarations.signatureName}
-                      onChange={(e) =>
-                        setDeclarations((current) => ({
-                          ...current,
-                          signatureName: e.target.value,
-                        }))
-                      }
-                      className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
-                    />
-                  </label>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    multiple
+                    hidden
+                    accept=".pdf,.jpg,.jpeg,.png,.docx"
+                    onChange={handleDocUpload}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={isUploading}
+                    className="inline-flex items-center gap-2 rounded-lg border border-dashed border-slate-300 bg-white px-4 py-2 text-sm text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    <Upload size={14} />
+                    {isUploading ? "Uploading..." : "Upload Documents"}
+                  </button>
+                  {onboardingDocs.length > 0 && (
+                    <div className="mt-3 space-y-2">
+                      {onboardingDocs.map((doc) => (
+                        <div
+                          key={doc.id}
+                          className="flex items-center gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2"
+                        >
+                          {getDocIcon(doc.type)}
+                          <span className="flex-1 truncate text-sm text-slate-700">
+                            {doc.name}
+                          </span>
+                          {doc.size && (
+                            <span className="shrink-0 text-xs text-slate-400">
+                              {formatBytes(doc.size)}
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteDoc(doc.id)}
+                            className="shrink-0 text-slate-400 hover:text-red-500"
+                            aria-label="Remove document"
+                          >
+                            <X size={14} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
+
+                {/* Certification */}
                 <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
                   <label className="flex items-center gap-3 text-sm text-slate-600">
                     <input
@@ -743,6 +1001,7 @@ export default function Onboarding() {
               </div>
             )}
 
+            {/* ── Navigation buttons ── */}
             <div className="flex flex-wrap items-center gap-3 pt-4">
               <button
                 type="button"
@@ -755,7 +1014,7 @@ export default function Onboarding() {
               {step < 3 ? (
                 <button
                   type="button"
-                  onClick={nextStep}
+                  onClick={handleNextStep}
                   className="rounded-lg bg-teal-500 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-600"
                 >
                   Continue
