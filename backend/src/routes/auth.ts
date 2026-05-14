@@ -19,6 +19,7 @@ function serializeUser(
     employeeId: string | null;
     mustResetPassword: boolean;
     org: { id: string; name: string; slug: string } | null;
+    employee?: { onboardingCompleted: boolean } | null;
   }
 ) {
   if (user.role === 'SUPER_ADMIN') {
@@ -30,6 +31,7 @@ function serializeUser(
       orgId: null,
       employeeId: null,
       mustResetPassword: user.mustResetPassword,
+      onboardingCompleted: false,
       org: null,
     };
   }
@@ -42,6 +44,7 @@ function serializeUser(
     orgId: user.orgId,
     employeeId: user.employeeId,
     mustResetPassword: user.mustResetPassword,
+    onboardingCompleted: user.employee?.onboardingCompleted ?? false,
     org: user.org,
   };
 }
@@ -66,7 +69,10 @@ router.post('/login', async (req, res) => {
 
   let user = await prisma.user.findUnique({
     where: { email: normalizedEmail },
-    include: { org: { select: { id: true, name: true, slug: true } } },
+    include: {
+      org: { select: { id: true, name: true, slug: true } },
+      employee: { select: { onboardingCompleted: true } },
+    },
   });
 
   if (userFromSupabase) {
@@ -85,7 +91,7 @@ router.post('/login', async (req, res) => {
           mustResetPassword: false,
           isActive: true,
         },
-        include: { org: { select: { id: true, name: true, slug: true } } },
+        include: { org: { select: { id: true, name: true, slug: true } }, employee: { select: { onboardingCompleted: true } } },
       });
     } else {
       user = await prisma.user.update({
@@ -95,7 +101,7 @@ router.post('/login', async (req, res) => {
           isActive: true,
           lastLoginAt: new Date(),
         },
-        include: { org: { select: { id: true, name: true, slug: true } } },
+        include: { org: { select: { id: true, name: true, slug: true } }, employee: { select: { onboardingCompleted: true } } },
       });
     }
   } else if (user && user.isActive && (await argon2.verify(user.passwordHash, password))) {
@@ -131,7 +137,10 @@ router.post('/login', async (req, res) => {
 router.get('/me', authenticate, async (req, res) => {
   const user = await prisma.user.findUnique({
     where: { id: req.user.userId },
-    include: { org: { select: { id: true, name: true, slug: true } } },
+    include: {
+      org: { select: { id: true, name: true, slug: true } },
+      employee: { select: { onboardingCompleted: true } },
+    },
   });
 
   if (!user) {
@@ -177,7 +186,10 @@ router.post('/select-organization', authenticate, async (req, res) => {
   const user = await prisma.user.update({
     where: { id: req.user.userId },
     data: { orgId: org.id },
-    include: { org: { select: { id: true, name: true, slug: true } } },
+    include: {
+      org: { select: { id: true, name: true, slug: true } },
+      employee: { select: { onboardingCompleted: true } },
+    },
   });
 
   await createAuditLog({

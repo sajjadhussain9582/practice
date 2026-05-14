@@ -17,8 +17,11 @@ import shiftRoutes from './routes/shifts';
 import departmentRoutes from './routes/departments';
 import jobRoleRoutes from './routes/job-roles';
 import leavePolicyRoutes from './routes/leave-policies';
+import onboardingRoutes from './routes/onboarding.routes';
+import { cleanupDocsQueue } from './queues/cleanupDocs.queue';
 import { SyncSchedulerService } from './services/jobs/sync-scheduler.service';
 import './services/queue/attendance-worker';
+import './queues/cleanupDocs.worker';
 
 const app = express();
 const preferredPort = Number(process.env.PORT ?? 4000);
@@ -78,6 +81,7 @@ app.use('/api/shifts', shiftRoutes);
 app.use('/api/departments', departmentRoutes);
 app.use('/api/job-roles', jobRoleRoutes);
 app.use('/api/leave-policies', leavePolicyRoutes);
+app.use('/api/onboarding', onboardingRoutes);
 
 // ─── 404 Handler ─────────────────────────────────────────────────────────────
 app.use((_req, res) => {
@@ -95,6 +99,11 @@ async function start() {
   try {
     await prisma.$connect();
     console.log('✅ Database connected');
+
+    await cleanupDocsQueue.add('cleanup', {}, {
+      repeat: { every: 6 * 60 * 60 * 1000 },
+      jobId: 'onboarding-doc-cleanup-repeatable',
+    });
 
     if (process.env.AUTO_START_SCHEDULER === 'true') {
       SyncSchedulerService.start();

@@ -1,12 +1,17 @@
-import { addMinutes } from 'date-fns';
-import prisma from '../lib/prisma';
+import { addMinutes } from "date-fns";
+import prisma from "../lib/prisma";
 import {
   combineLocal,
+  localDayStart,
   logicalDateKey,
   nextDateKey,
   previousDateKey,
-} from '../lib/datetime';
-import { calculateShiftHours, FALLBACK_SHIFT_CONFIG, type ShiftBreakConfig } from '../lib/shiftCalculator';
+} from "../lib/datetime";
+import {
+  calculateShiftHours,
+  FALLBACK_SHIFT_CONFIG,
+  type ShiftBreakConfig,
+} from "../lib/shiftCalculator";
 
 // Two logs within this window (ms) are treated as a clock-in immediately followed
 // by a clock-out — covers biometric double-scans and duplicate device pushes.
@@ -15,10 +20,11 @@ const DUPLICATE_WINDOW_MS = 60_000;
 // ─── Internal type alias (Prisma infers these; we name them for readability) ──
 
 type ResolvedPolicy = Awaited<ReturnType<typeof prisma.shiftPolicy.findFirst>>;
-type AttendanceRow = Awaited<ReturnType<typeof prisma.attendanceRecord.findFirst>>;
+type AttendanceRow = Awaited<
+  ReturnType<typeof prisma.attendanceRecord.findFirst>
+>;
 
 export class AttendanceEngine {
-
   // ─── Private helpers ─────────────────────────────────────────────────────────
 
   /**
@@ -69,7 +75,8 @@ export class AttendanceEngine {
     endTime: string,
     tz: string,
   ): Date {
-    const shiftEndDateKey = endTime < startTime ? nextDateKey(dateKey, tz) : dateKey;
+    const shiftEndDateKey =
+      endTime < startTime ? nextDateKey(dateKey, tz) : dateKey;
     return combineLocal(shiftEndDateKey, endTime, tz);
   }
 
@@ -104,13 +111,19 @@ export class AttendanceEngine {
   ): Promise<NonNullable<AttendanceRow>> {
     const startTime = policy?.startTime ?? FALLBACK_SHIFT_CONFIG.startTime;
     const endTime = policy?.endTime ?? FALLBACK_SHIFT_CONFIG.endTime;
-    const sessionDateKey = AttendanceEngine.shiftEpochDateKey(clockInTime, startTime, endTime, tz);
-    const recordDate = new Date(sessionDateKey + 'T00:00:00.000Z');
+    const sessionDateKey = AttendanceEngine.shiftEpochDateKey(
+      clockInTime,
+      startTime,
+      endTime,
+      tz,
+    );
+    // const recordDate = new Date(sessionDateKey + "T00:00:00.000Z");
+    const recordDate = localDayStart(sessionDateKey, tz);
 
     const graceMinutes = policy?.graceMinutes ?? 10;
     const shiftStart = combineLocal(sessionDateKey, startTime, tz);
     const isLate = clockInTime > addMinutes(shiftStart, graceMinutes);
-    const newStatus = isLate ? ('LATE' as const) : ('PRESENT' as const);
+    const newStatus = isLate ? ("LATE" as const) : ("PRESENT" as const);
 
     // Idempotent guard: session already opened for this date (e.g. retry run).
     const alreadyOpen = await prisma.attendanceRecord.findFirst({
@@ -155,7 +168,7 @@ export class AttendanceEngine {
 
     const cfg = AttendanceEngine.buildPolicyConfig(policy);
     const calc = calculateShiftHours(record.clockIn, clockOutTime, cfg);
-    const newStatus = calc.isHalfDay ? ('HALF_DAY' as const) : record.status;
+    const newStatus = calc.isHalfDay ? ("HALF_DAY" as const) : record.status;
 
     await prisma.attendanceRecord.update({
       where: { id: record.id },
@@ -169,8 +182,9 @@ export class AttendanceEngine {
         ...(note !== undefined ? { notes: note } : {}),
         // Auto-flag new overtime for HR review; don't overwrite an existing decision.
         // (overtimeStatus is available after migration + prisma generate)
-        ...(calc.overtimeHours > 0 && !(record as Record<string, unknown>)['overtimeStatus']
-          ? { overtimeStatus: 'PENDING' as const }
+        ...(calc.overtimeHours > 0 &&
+        !(record as Record<string, unknown>)["overtimeStatus"]
+          ? { overtimeStatus: "PENDING" as const }
           : {}),
       },
     });
@@ -212,23 +226,36 @@ export class AttendanceEngine {
 
     const policy: ResolvedPolicy =
       employee.shiftPolicy ??
-      (await prisma.shiftPolicy.findFirst({ where: { orgId, isDefault: true } }));
+      (await prisma.shiftPolicy.findFirst({
+        where: { orgId, isDefault: true },
+      }));
 
     const tz = policy?.timezone ?? FALLBACK_SHIFT_CONFIG.timezone;
     const shiftStartTime = policy?.startTime ?? FALLBACK_SHIFT_CONFIG.startTime;
     const shiftEndTime = policy?.endTime ?? FALLBACK_SHIFT_CONFIG.endTime;
 
     // Seed with any open session from a prior (possibly interrupted) processing run.
-    let openSession: NonNullable<AttendanceRow> | null = await prisma.attendanceRecord.findFirst({
-      where: { orgId, employeeId: employee.id, clockIn: { not: null }, clockOut: null },
-      orderBy: { clockIn: 'desc' },
-    });
+    let openSession: NonNullable<AttendanceRow> | null =
+      await prisma.attendanceRecord.findFirst({
+        where: {
+          orgId,
+          employeeId: employee.id,
+          clockIn: { not: null },
+          clockOut: null,
+        },
+        orderBy: { clockIn: "desc" },
+      });
 
     for (const log of logs) {
       if (!openSession) {
         // No active session → this log is a CLOCK_IN.
         openSession = await AttendanceEngine.clockIn(
-          orgId, employee.id, policy?.id ?? null, policy, log.timestamp, tz,
+          orgId,
+          employee.id,
+          policy?.id ?? null,
+          policy,
+          log.timestamp,
+          tz,
         );
       } else {
         const msDiff = log.timestamp.getTime() - openSession.clockIn!.getTime();
@@ -239,24 +266,42 @@ export class AttendanceEngine {
           openSession = null;
         } else {
           const openEpoch = AttendanceEngine.shiftEpochDateKey(
-            openSession.clockIn!, shiftStartTime, shiftEndTime, tz,
+            openSession.clockIn!,
+            shiftStartTime,
+            shiftEndTime,
+            tz,
           );
           const newEpoch = AttendanceEngine.shiftEpochDateKey(
-            log.timestamp, shiftStartTime, shiftEndTime, tz,
+            log.timestamp,
+            shiftStartTime,
+            shiftEndTime,
+            tz,
           );
 
           if (newEpoch !== openEpoch) {
             // Rule 1: new log belongs to a different shift epoch — auto-close the
             // stale open session at min(newClockIn, shiftEnd), then start a new one.
             const shiftEnd = AttendanceEngine.shiftEndForDateKey(
-              openEpoch, shiftStartTime, shiftEndTime, tz,
+              openEpoch,
+              shiftStartTime,
+              shiftEndTime,
+              tz,
             );
-            const autoCloseAt = log.timestamp < shiftEnd ? log.timestamp : shiftEnd;
+            const autoCloseAt =
+              log.timestamp < shiftEnd ? log.timestamp : shiftEnd;
             await AttendanceEngine.clockOut(
-              openSession, autoCloseAt, policy, 'AUTO_CLOSE: new session detected',
+              openSession,
+              autoCloseAt,
+              policy,
+              "AUTO_CLOSE: new session detected",
             );
             openSession = await AttendanceEngine.clockIn(
-              orgId, employee.id, policy?.id ?? null, policy, log.timestamp, tz,
+              orgId,
+              employee.id,
+              policy?.id ?? null,
+              policy,
+              log.timestamp,
+              tz,
             );
           } else {
             // Same shift epoch → this log is the CLOCK_OUT for the open session.
@@ -299,9 +344,17 @@ export class AttendanceEngine {
       const startTime = policy?.startTime ?? FALLBACK_SHIFT_CONFIG.startTime;
       const endTime = policy?.endTime ?? FALLBACK_SHIFT_CONFIG.endTime;
 
-      const sessionDateKey = AttendanceEngine.shiftEpochDateKey(session.clockIn, startTime, endTime, tz);
+      const sessionDateKey = AttendanceEngine.shiftEpochDateKey(
+        session.clockIn,
+        startTime,
+        endTime,
+        tz,
+      );
       const shiftEnd = AttendanceEngine.shiftEndForDateKey(
-        sessionDateKey, startTime, endTime, tz,
+        sessionDateKey,
+        startTime,
+        endTime,
+        tz,
       );
 
       // Only reconcile sessions where the shift window has already passed.
@@ -313,7 +366,10 @@ export class AttendanceEngine {
       if (session.clockIn >= autoCloseAt) continue;
 
       await AttendanceEngine.clockOut(
-        session, autoCloseAt, policy, 'AUTO_CLOSE: reconciliation',
+        session,
+        autoCloseAt,
+        policy,
+        "AUTO_CLOSE: reconciliation",
       );
       closed++;
     }
@@ -348,14 +404,17 @@ export class AttendanceEngine {
 
     const policy: ResolvedPolicy =
       employee.shiftPolicy ??
-      (await prisma.shiftPolicy.findFirst({ where: { orgId, isDefault: true } }));
+      (await prisma.shiftPolicy.findFirst({
+        where: { orgId, isDefault: true },
+      }));
 
     const tz = policy?.timezone ?? FALLBACK_SHIFT_CONFIG.timezone;
     const startTime = policy?.startTime ?? FALLBACK_SHIFT_CONFIG.startTime;
     const graceMinutes = policy?.graceMinutes ?? 10;
 
-    const dateKey = sessionDateKeyOverride ?? logicalDateKey(logs[0].timestamp, tz);
-    const recordDate = new Date(dateKey + 'T00:00:00.000Z');
+    const dateKey =
+      sessionDateKeyOverride ?? logicalDateKey(logs[0].timestamp, tz);
+    const recordDate = new Date(dateKey + "T00:00:00.000Z");
 
     const clockIn = logs[0].timestamp;
     const clockOut = logs.length > 1 ? logs[logs.length - 1].timestamp : null;
@@ -363,7 +422,7 @@ export class AttendanceEngine {
     const shiftStart = combineLocal(dateKey, startTime, tz);
     const isLate = clockIn > addMinutes(shiftStart, graceMinutes);
 
-    let status: 'PRESENT' | 'LATE' | 'HALF_DAY' = isLate ? 'LATE' : 'PRESENT';
+    let status: "PRESENT" | "LATE" | "HALF_DAY" = isLate ? "LATE" : "PRESENT";
     let grossHours: number | null = null;
     let breakHours = 0;
     let hours: number | null = null;
@@ -376,7 +435,7 @@ export class AttendanceEngine {
       breakHours = calc.breakHours;
       hours = calc.netHours;
       overtime = calc.overtimeHours;
-      if (calc.isHalfDay) status = 'HALF_DAY';
+      if (calc.isHalfDay) status = "HALF_DAY";
     }
 
     const existing = await prisma.attendanceRecord.findFirst({
@@ -392,7 +451,15 @@ export class AttendanceEngine {
       if (existing.editedByHr) return true;
       await prisma.attendanceRecord.update({
         where: { id: existing.id },
-        data: { clockIn, clockOut, grossHours, breakHours, hours, overtime, status },
+        data: {
+          clockIn,
+          clockOut,
+          grossHours,
+          breakHours,
+          hours,
+          overtime,
+          status,
+        },
       });
     } else {
       await prisma.attendanceRecord.create({

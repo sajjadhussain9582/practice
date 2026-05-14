@@ -112,8 +112,11 @@ router.get("/today", requireRole("EMPLOYEE", "HR_ADMIN"), async (req, res) => {
     (await prisma.shiftPolicy.findFirst({
       where: { orgId: req.user.orgId!, isDefault: true },
     }));
+  // const tz = rawPolicy?.timezone ?? FALLBACK_SHIFT_CONFIG.timezone;
+  // const todayStart = localDayStart(logicalDateKey(new Date(), tz), tz);
   const tz = rawPolicy?.timezone ?? FALLBACK_SHIFT_CONFIG.timezone;
   const todayStart = localDayStart(logicalDateKey(new Date(), tz), tz);
+ 
 
   const record = await prisma.attendanceRecord.findFirst({
     where: { orgId: req.user.orgId!, employeeId, date: todayStart },
@@ -226,11 +229,9 @@ router.post("/clock-out", requireRole("EMPLOYEE"), async (req, res) => {
   });
 
   if (!existing) {
-    res
-      .status(400)
-      .json({
-        error: "No active clock-in session found. Please clock in first.",
-      });
+    res.status(400).json({
+      error: "No active clock-in session found. Please clock in first.",
+    });
     return;
   }
 

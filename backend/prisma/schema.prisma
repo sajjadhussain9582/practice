@@ -107,6 +107,10 @@ model Organization {
   departments    Department[]
   jobRoles       JobRole[]
 
+  onboardingDocuments OnboardingDocument[] @relation("orgOnboardingDocs")
+  educationHistories  EducationHistory[]   @relation("orgEducationHistory")
+  employmentHistories EmploymentHistory[]  @relation("orgEmploymentHistory")
+
   @@map("organizations")
 }
 
@@ -186,6 +190,13 @@ model Employee {
   leaveBalances     EmployeeLeaveBalance[]
   documents         Document[]
 
+  onboardingCompleted Boolean @default(false)
+
+  onboardingDocuments OnboardingDocument[] @relation("onboardingDocuments")
+  uploadedDocs        OnboardingDocument[] @relation("docUploader")
+  educationHistory    EducationHistory[]   @relation("educationHistory")
+  employmentHistory   EmploymentHistory[]  @relation("employmentHistory")
+
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
   department   Department? @relation(fields: [departmentId], references: [id])
@@ -197,6 +208,64 @@ model Employee {
   @@index([orgId])
   @@index([orgId, departmentId])
   @@map("employees")
+}
+
+// ─── Onboarding ───────────────────────────────────────────────────────────────
+
+model OnboardingDocument {
+  id            String       @id @default(cuid())
+  orgId         String
+  org           Organization @relation("orgOnboardingDocs", fields: [orgId], references: [id], onDelete: Cascade)
+  employeeId    String?
+  employee      Employee?    @relation("onboardingDocuments", fields: [employeeId], references: [id], onDelete: SetNull)
+  tempSessionId String?
+  uploadedBy    String
+  uploader      Employee     @relation("docUploader", fields: [uploadedBy], references: [id])
+  name          String
+  fileUrl       String?
+  filePath      String?
+  type          String       @default("PDF")
+  size          String?
+  createdAt     DateTime     @default(now())
+
+  @@index([orgId, employeeId])
+  @@index([tempSessionId])
+  @@map("onboarding_documents")
+}
+
+model EducationHistory {
+  id             String       @id @default(cuid())
+  orgId          String
+  org            Organization @relation("orgEducationHistory", fields: [orgId], references: [id], onDelete: Cascade)
+  employeeId     String
+  employee       Employee     @relation("educationHistory", fields: [employeeId], references: [id], onDelete: Cascade)
+  degree         String
+  institution    String
+  specialization String?
+  gpa            Float?
+  from           DateTime
+  to             DateTime
+  createdAt      DateTime     @default(now())
+
+  @@index([orgId, employeeId])
+  @@map("education_histories")
+}
+
+model EmploymentHistory {
+  id           String       @id @default(cuid())
+  orgId        String
+  org          Organization @relation("orgEmploymentHistory", fields: [orgId], references: [id], onDelete: Cascade)
+  employeeId   String
+  employee     Employee     @relation("employmentHistory", fields: [employeeId], references: [id], onDelete: Cascade)
+  organization String
+  position     String
+  from         DateTime
+  to           DateTime
+  duration     String?
+  createdAt    DateTime     @default(now())
+
+  @@index([orgId, employeeId])
+  @@map("employment_histories")
 }
 
 // ─── Attendance ───────────────────────────────────────────────────────────────
