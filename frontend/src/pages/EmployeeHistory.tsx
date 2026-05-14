@@ -526,14 +526,22 @@ export default function EmployeeHistory() {
       {/* Header card */}
       <div className="bg-white border border-slate-200 rounded-xl p-6 mb-6 shadow-sm">
         <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-          <div className="w-14 h-14 rounded-full bg-teal-100 flex items-center justify-center shrink-0 text-teal-700 text-xl font-bold">
-            {employee.name
-              .split(" ")
-              .map((n) => n[0])
-              .join("")
-              .slice(0, 2)
-              .toUpperCase()}
-          </div>
+          {employee.avatarUrl ? (
+            <img
+              src={employee.avatarUrl}
+              alt={employee.name}
+              className="w-14 h-14 rounded-full object-cover border-2 border-teal-200 shrink-0"
+            />
+          ) : (
+            <div className="w-14 h-14 rounded-full bg-teal-100 flex items-center justify-center shrink-0 text-teal-700 text-xl font-bold">
+              {employee.name
+                .split(" ")
+                .map((n) => n[0])
+                .join("")
+                .slice(0, 2)
+                .toUpperCase()}
+            </div>
+          )}
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-3 flex-wrap">
               <h1 className="text-xl font-bold text-slate-900">

@@ -60,15 +60,17 @@ const statusLabel: Record<StatusKey, "Active" | "Inactive" | "On Leave"> = {
 };
 
 function avatarFor(name: string, fallback?: string | null): string {
-  if (fallback) return fallback;
-  return (
-    name
-      .split(" ")
-      .map((part) => part[0])
-      .join("")
-      .toUpperCase()
-      .slice(0, 2) || "EM"
-  );
+  // Always compute from name so stale/wrong DB values don't show
+  const fromName = name
+    .split(" ")
+    .map((part) => part[0])
+    .filter(Boolean)
+    .join("")
+    .toUpperCase()
+    .slice(0, 2) || "EM";
+  // Only use the stored fallback if it looks like valid initials (1–2 uppercase letters)
+  if (fallback && /^[A-Z]{1,2}$/.test(fallback.trim())) return fallback.trim();
+  return fromName;
 }
 
 function formatDeviceUserLabel(user: DeviceUser): string {
@@ -337,7 +339,11 @@ function AddEmployeeFields({
           value={form.name}
           onChange={(v) => update("name", v)}
           onBlur={() => onBlurField("name")}
-          error={touchedFields.has("name") && !form.name.trim() ? "Name is required" : undefined}
+          error={
+            touchedFields.has("name") && !form.name.trim()
+              ? "Name is required"
+              : undefined
+          }
         />
         <Input
           label="Email *"
@@ -348,12 +354,14 @@ function AddEmployeeFields({
             touchedFields.has("email") && !form.email.trim()
               ? "Email is required"
               : touchedFields.has("email") && !isValidEmail(form.email)
-              ? "Invalid email format"
-              : undefined
+                ? "Invalid email format"
+                : undefined
           }
         />
         <div>
-          <label className="text-slate-500 text-xs mb-1 block">Department</label>
+          <label className="text-slate-500 text-xs mb-1 block">
+            Department
+          </label>
           <select
             value={form.departmentId}
             onChange={(e) => update("departmentId", e.target.value)}
@@ -361,7 +369,9 @@ function AddEmployeeFields({
           >
             <option value="">— None —</option>
             {departmentList.map((d) => (
-              <option key={d.id} value={d.id}>{d.name}</option>
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
             ))}
           </select>
         </div>
@@ -374,7 +384,9 @@ function AddEmployeeFields({
           >
             <option value="">— None —</option>
             {jobRoleList.map((r) => (
-              <option key={r.id} value={r.id}>{r.name}</option>
+              <option key={r.id} value={r.id}>
+                {r.name}
+              </option>
             ))}
           </select>
         </div>
@@ -602,7 +614,11 @@ function EditEmployeeFields({
           value={form.name}
           onChange={(v) => update("name", v)}
           onBlur={() => onBlurField("name")}
-          error={touchedFields.has("name") && !form.name.trim() ? "Name is required" : undefined}
+          error={
+            touchedFields.has("name") && !form.name.trim()
+              ? "Name is required"
+              : undefined
+          }
         />
         <Input
           label="Phone"
@@ -610,7 +626,9 @@ function EditEmployeeFields({
           onChange={(v) => update("phone", v)}
         />
         <div>
-          <label className="text-slate-500 text-xs mb-1 block">Department</label>
+          <label className="text-slate-500 text-xs mb-1 block">
+            Department
+          </label>
           <select
             value={form.departmentId}
             onChange={(e) => update("departmentId", e.target.value)}
@@ -618,7 +636,9 @@ function EditEmployeeFields({
           >
             <option value="">— None —</option>
             {departmentList.map((d) => (
-              <option key={d.id} value={d.id}>{d.name}</option>
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
             ))}
           </select>
         </div>
@@ -631,7 +651,9 @@ function EditEmployeeFields({
           >
             <option value="">— None —</option>
             {jobRoleList.map((r) => (
-              <option key={r.id} value={r.id}>{r.name}</option>
+              <option key={r.id} value={r.id}>
+                {r.name}
+              </option>
             ))}
           </select>
         </div>
@@ -984,7 +1006,10 @@ export default function Employees() {
   }, [fetchEmployees]);
 
   useEffect(() => {
-    departmentsApi.list().then(setDepartmentList).catch(() => setDepartmentList([]));
+    departmentsApi
+      .list()
+      .then(setDepartmentList)
+      .catch(() => setDepartmentList([]));
   }, []);
 
   useEffect(() => {
@@ -1015,10 +1040,22 @@ export default function Employees() {
   const needLinked = showAdd || Boolean(editing);
   useEffect(() => {
     if (!needLinked) return;
-    deviceApi.list().then(setDeviceList).catch(() => setDeviceList([]));
-    shiftApi.list().then(setShiftList).catch(() => setShiftList([]));
-    departmentsApi.list().then(setDepartmentList).catch(() => setDepartmentList([]));
-    jobRolesApi.list().then(setJobRoleList).catch(() => setJobRoleList([]));
+    deviceApi
+      .list()
+      .then(setDeviceList)
+      .catch(() => setDeviceList([]));
+    shiftApi
+      .list()
+      .then(setShiftList)
+      .catch(() => setShiftList([]));
+    departmentsApi
+      .list()
+      .then(setDepartmentList)
+      .catch(() => setDepartmentList([]));
+    jobRolesApi
+      .list()
+      .then(setJobRoleList)
+      .catch(() => setJobRoleList([]));
   }, [needLinked]);
 
   // Fetch device users when a device is picked
@@ -1242,9 +1279,13 @@ export default function Employees() {
           onChange={(e) => setDept(e.target.value)}
           className="bg-white border border-slate-200 text-slate-700 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500/30 shadow-sm"
         >
-          <option value={ALL_DEPARTMENTS_OPTION}>{ALL_DEPARTMENTS_OPTION}</option>
+          <option value={ALL_DEPARTMENTS_OPTION}>
+            {ALL_DEPARTMENTS_OPTION}
+          </option>
           {departmentList.map((d) => (
-            <option key={d.id} value={d.id}>{d.name}</option>
+            <option key={d.id} value={d.id}>
+              {d.name}
+            </option>
           ))}
         </select>
         <button
@@ -1378,7 +1419,9 @@ export default function Employees() {
               <p className="text-slate-900 font-semibold text-lg">
                 {viewing.name}
               </p>
-              <p className="text-slate-500 text-sm">{viewing.jobRole?.name ?? "—"}</p>
+              <p className="text-slate-500 text-sm">
+                {viewing.jobRole?.name ?? "—"}
+              </p>
             </div>
             <dl className="grid grid-cols-2 gap-x-6 gap-y-4 text-sm">
               <Field label="Employee ID">
@@ -1395,8 +1438,12 @@ export default function Employees() {
                 </span>
               </Field>
               <Field label="Phone">📞 {viewing.phone ?? "—"}</Field>
-              <Field label="Department">{viewing.department?.name ?? "—"}</Field>
-              <Field label="Designation / Role">{viewing.jobRole?.name ?? "—"}</Field>
+              <Field label="Department">
+                {viewing.department?.name ?? "—"}
+              </Field>
+              <Field label="Designation / Role">
+                {viewing.jobRole?.name ?? "—"}
+              </Field>
               <Field label="Location">📍 {viewing.location ?? "—"}</Field>
               <Field label="Join Date">
                 {new Date(viewing.joinDate).toLocaleDateString("en-US")}
@@ -1536,7 +1583,9 @@ export default function Employees() {
                   departmentList={departmentList}
                   jobRoleList={jobRoleList}
                   touchedFields={editTouched}
-                  onBlurField={(f) => setEditTouched((prev) => new Set(prev).add(f))}
+                  onBlurField={(f) =>
+                    setEditTouched((prev) => new Set(prev).add(f))
+                  }
                 />
               </div>
             )}

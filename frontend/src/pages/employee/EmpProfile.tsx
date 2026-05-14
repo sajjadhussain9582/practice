@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { PageWrapper, PageHeader } from "../../components/ui";
 import { useAuth } from "../../context/useAuth";
-import { employees } from "../../lib/api";
+import { employees, onboarding, type EmployeeRecord } from "../../lib/api";
 import { employeeStatusLabel } from "../../lib/employeeAdapters";
 import { useToast } from "../../components/Toast";
 
@@ -32,6 +32,26 @@ type ApiEmployee = {
   avatar: string | null;
   avatarUrl: string | null;
 };
+
+function adaptEmployee(raw: EmployeeRecord): ApiEmployee {
+  return {
+    id: raw.id,
+    name: raw.name,
+    email: raw.email,
+    phone: raw.phone ?? null,
+    department: typeof raw.department === "object" && raw.department
+      ? raw.department.name
+      : (raw.department as string | null | undefined) ?? "—",
+    role: typeof raw.jobRole === "object" && raw.jobRole
+      ? raw.jobRole.name
+      : "—",
+    location: raw.location ?? null,
+    status: raw.status,
+    joinDate: raw.joinDate,
+    avatar: raw.avatar ?? null,
+    avatarUrl: raw.avatarUrl ?? null,
+  };
+}
 
 export default function EmpProfile() {
   const { user, isAuthenticated } = useAuth();
@@ -51,14 +71,29 @@ export default function EmpProfile() {
     }
     setError(null);
     try {
-      const data = (await employees.get(user.employeeId)) as ApiEmployee;
-      setEmp(data);
+      const data = await employees.get(user.employeeId);
+      const adapted = adaptEmployee(data);
+      setEmp(adapted);
+
+      // Silently repair avatar if onboarding was completed and avatar may be wrong
+      if (user.onboardingCompleted) {
+        try {
+          const repair = await onboarding.repairAvatar();
+          if (repair.avatarUrl && repair.avatarUrl !== adapted.avatarUrl) {
+            // Re-fetch to pick up the corrected avatarUrl
+            const fresh = await employees.get(user.employeeId);
+            setEmp(adaptEmployee(fresh));
+          }
+        } catch {
+          // Non-fatal — ignore repair errors
+        }
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load profile");
     } finally {
       setLoading(false);
     }
-  }, [isAuthenticated, user?.role, user?.employeeId]);
+  }, [isAuthenticated, user?.role, user?.employeeId, user?.onboardingCompleted]);
 
   useEffect(() => {
     void load();
@@ -103,11 +138,8 @@ export default function EmpProfile() {
 
     try {
       setUploadingAvatar(true);
-      const updated = (await employees.uploadAvatar(
-        emp.id,
-        avatarFile,
-      )) as ApiEmployee;
-      setEmp(updated);
+      const updated = await employees.uploadAvatar(emp.id, avatarFile);
+      setEmp(adaptEmployee(updated));
       setAvatarFile(null);
       if (avatarInputRef.current) {
         avatarInputRef.current.value = "";

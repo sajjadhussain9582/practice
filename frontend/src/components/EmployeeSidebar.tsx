@@ -39,6 +39,7 @@ export default function EmployeeSidebar({
 }: EmployeeSidebarProps) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const navDisabled = user?.onboardingCompleted === false;
 
   function handleLogout() {
     logout();
@@ -82,18 +83,23 @@ export default function EmployeeSidebar({
         <p className="text-[10px] font-semibold text-slate-600 uppercase tracking-widest px-3 mb-2">
           My Workspace
         </p>
-        {nav.map(({ to, icon: Icon, label }) => (
-          <NavLink
-            key={to}
-            to={to}
-            end={to === "/employee"}
-            className={linkClass}
-            onClick={onClose}
-          >
-            <Icon size={16} />
-            {label}
-          </NavLink>
-        ))}
+        <div
+          className={navDisabled ? "pointer-events-none opacity-35 select-none" : undefined}
+          title={navDisabled ? "Complete onboarding to access the dashboard" : undefined}
+        >
+          {nav.map(({ to, icon: Icon, label }) => (
+            <NavLink
+              key={to}
+              to={to}
+              end={to === "/employee"}
+              className={linkClass}
+              onClick={onClose}
+            >
+              <Icon size={16} />
+              {label}
+            </NavLink>
+          ))}
+        </div>
       </nav>
 
       <div className="px-4 py-4 border-t border-[#1e2232]">

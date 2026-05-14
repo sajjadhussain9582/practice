@@ -1,6 +1,5 @@
 import {
   type ChangeEvent,
-  type FormEvent,
   useEffect,
   useRef,
   useState,
@@ -12,8 +11,10 @@ import { useToast } from "../../components/Toast";
 import { useAuth } from "../../context/useAuth";
 import {
   onboarding as onboardingApi,
-  type OnboardingDocRecord,
+  employees as employeesApi,
 } from "../../lib/api";
+
+// ─── Types ────────────────────────────────────────────────────────────────────
 
 type EducationEntry = {
   degree: string;
@@ -32,71 +33,103 @@ type EmploymentEntry = {
   duration: string;
 };
 
+type FieldErrors = Record<string, string>;
+
+type LocalDoc = {
+  localId: string;
+  label: string;
+  docType: string;
+  file: File | null;
+  previewUrl: string | null;
+};
+
+// ─── Constants ────────────────────────────────────────────────────────────────
+
 const GENDERS = ["Male", "Female", "Other"] as const;
 const MARITAL_STATUSES = ["Single", "Married", "Widowed", "Divorced"] as const;
-const BLOOD_GROUPS = [
-  "A+",
-  "A-",
-  "B+",
-  "B-",
-  "AB+",
-  "AB-",
-  "O+",
-  "O-",
+
+const DOC_TYPES = [
+  "Profile Photo",
+  "CNIC Front",
+  "CNIC Back",
+  "Experience Letter",
+  "Degree Certificate",
+  "Transcript",
+  "Domicile",
+  "Medical Certificate",
+  "Other",
 ] as const;
 
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
 function emptyEducation(): EducationEntry {
-  return {
-    degree: "",
-    institution: "",
-    from: "",
-    to: "",
-    gpa: "",
-    specialization: "",
-  };
+  return { degree: "", institution: "", from: "", to: "", gpa: "", specialization: "" };
 }
 
 function emptyEmployment(): EmploymentEntry {
   return { organization: "", position: "", from: "", to: "", duration: "" };
 }
 
-function getDocIcon(type: string) {
-  const t = type.toLowerCase();
-  if (t === "pdf" || t === "doc" || t === "docx")
-    return <FileText size={16} className="text-slate-400 shrink-0" />;
-  if (t === "jpg" || t === "jpeg" || t === "png" || t === "gif" || t === "webp")
-    return <ImageIcon size={16} className="text-slate-400 shrink-0" />;
-  return <File size={16} className="text-slate-400 shrink-0" />;
+function emptyLocalDoc(docType = ""): LocalDoc {
+  return { localId: crypto.randomUUID(), label: docType, docType, file: null, previewUrl: null };
 }
 
-function formatBytes(bytes: string | null): string {
-  if (!bytes) return "";
-  const n = parseInt(bytes, 10);
-  if (isNaN(n)) return bytes;
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+function getLocalDocIcon(file: File) {
+  const mime = file.type ?? "";
+  if (mime.startsWith("image/")) return <ImageIcon size={14} className="text-slate-500" />;
+  if (mime === "application/pdf") return <FileText size={14} className="text-red-400" />;
+  if (mime.includes("word") || mime.includes("document")) return <FileText size={14} className="text-blue-400" />;
+  return <File size={14} className="text-slate-400" />;
 }
+
+// ─── CSS helpers ──────────────────────────────────────────────────────────────
+
+const baseInput =
+  "w-full rounded-lg border px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2";
+const okInput = `${baseInput} border-slate-200 bg-slate-50 focus:border-teal-400 focus:ring-teal-500/30`;
+const errInput = `${baseInput} border-red-300 bg-red-50 focus:border-red-400 focus:ring-red-400/20`;
+
+const cardInput =
+  "mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20";
+const cardErrInput =
+  "mt-1 w-full rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-slate-800 focus:border-red-400 focus:outline-none focus:ring-2 focus:ring-red-400/20";
+
+// ─── Component ────────────────────────────────────────────────────────────────
 
 export default function Onboarding() {
   const navigate = useNavigate();
   const toast = useToast();
-  const { refreshUser } = useAuth();
+  const { user, refreshUser } = useAuth();
+
   const [step, setStep] = useState(1);
   const [submitted, setSubmitted] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isUploading, setIsUploading] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [stepErrors, setStepErrors] = useState<string[]>([]);
-  const submittedRef = useRef(false);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [docError, setDocError] = useState<string | null>(null);
 
   const [tempSessionId] = useState<string>(() => crypto.randomUUID());
-  const [onboardingDocs, setOnboardingDocs] = useState<OnboardingDocRecord[]>(
-    [],
-  );
+
+  // Local docs — uploaded to backend only on final submit
+  const [localDocs, setLocalDocs] = useState<LocalDoc[]>([
+    emptyLocalDoc("Profile Photo"),
+    emptyLocalDoc("CNIC Front"),
+  ]);
+  const docInputRefs = useRef<(HTMLInputElement | null)[]>([]);
+  const localDocsRef = useRef(localDocs);
+  useEffect(() => { localDocsRef.current = localDocs; }, [localDocs]);
+
+  // Revoke blob URLs on unmount to prevent memory leaks
+  useEffect(() => {
+    return () => {
+      localDocsRef.current.forEach((d) => {
+        if (d.previewUrl) URL.revokeObjectURL(d.previewUrl);
+      });
+    };
+  }, []);
 
   const [personal, setPersonal] = useState({
-    fullName: "",
+    fullName: user?.name ?? "",
     cnic: "",
     dob: "",
     age: "",
@@ -108,7 +141,7 @@ export default function Onboarding() {
     religion: "",
     nationality: "",
     contactNumber: "",
-    email: "",
+    email: user?.email ?? "",
     emergencyContactName: "",
     emergencyContactRelation: "",
     emergencyContactNumber: "",
@@ -116,12 +149,23 @@ export default function Onboarding() {
     permanentAddress: "",
   });
 
-  const [education, setEducation] = useState<EducationEntry[]>([
-    emptyEducation(),
-  ]);
-  const [employment, setEmployment] = useState<EmploymentEntry[]>([
-    emptyEmployment(),
-  ]);
+  // Auto-fill from employee record if available
+  useEffect(() => {
+    if (!user?.employeeId) return;
+    employeesApi.get(user.employeeId).then((emp) => {
+      setPersonal((prev) => ({
+        ...prev,
+        fullName: prev.fullName || emp.name,
+        email: prev.email || emp.email,
+        contactNumber: prev.contactNumber || emp.phone || "",
+        presentAddress: prev.presentAddress || emp.location || "",
+      }));
+    }).catch(() => { /* silently ignore — endpoint may require HR role */ });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const [education, setEducation] = useState<EducationEntry[]>([emptyEducation()]);
+  const [employment, setEmployment] = useState<EmploymentEntry[]>([emptyEmployment()]);
 
   const [declarations, setDeclarations] = useState({
     canContactEmployer: "Yes",
@@ -134,157 +178,177 @@ export default function Onboarding() {
     certify: false,
   });
 
-  // Clean up any uploaded docs if user navigates away without submitting
-  const onboardingDocsRef = useRef(onboardingDocs);
-  useEffect(() => {
-    onboardingDocsRef.current = onboardingDocs;
-  }, [onboardingDocs]);
-
-  useEffect(() => {
-    return () => {
-      if (!submittedRef.current && onboardingDocsRef.current.length > 0) {
-        void Promise.all(
-          onboardingDocsRef.current.map((doc) =>
-            onboardingApi.deleteDoc(doc.id),
-          ),
-        );
-      }
-    };
-  }, []);
-
   const stepTitle =
-    step === 1
-      ? "Personal Details"
-      : step === 2
-        ? "Education & Employment"
-        : "Review and Submit";
+    step === 1 ? "Personal Details"
+    : step === 2 ? "Education & Employment"
+    : "Review and Submit";
+
+  // ── Field update helpers ──────────────────────────────────────────────────
 
   function updatePersonal(field: keyof typeof personal, value: string) {
-    setPersonal((current) => ({ ...current, [field]: value }));
+    setPersonal((c) => ({ ...c, [field]: value }));
+    if (fieldErrors[field]) setFieldErrors((e) => { const n = { ...e }; delete n[field]; return n; });
   }
 
-  function updateEducation(
-    index: number,
-    field: keyof EducationEntry,
-    value: string,
-  ) {
-    setEducation((current) =>
-      current.map((entry, idx) =>
-        idx === index ? { ...entry, [field]: value } : entry,
-      ),
-    );
+  function updateEducation(index: number, field: keyof EducationEntry, value: string) {
+    setEducation((c) => c.map((entry, idx) => idx === index ? { ...entry, [field]: value } : entry));
+    const key = `edu_${index}_${field}`;
+    if (fieldErrors[key]) setFieldErrors((e) => { const n = { ...e }; delete n[key]; return n; });
   }
 
-  function updateEmployment(
-    index: number,
-    field: keyof EmploymentEntry,
-    value: string,
-  ) {
-    setEmployment((current) =>
-      current.map((entry, idx) =>
-        idx === index ? { ...entry, [field]: value } : entry,
-      ),
-    );
+  function updateEmployment(index: number, field: keyof EmploymentEntry, value: string) {
+    setEmployment((c) => c.map((entry, idx) => idx === index ? { ...entry, [field]: value } : entry));
+    const key = `emp_${index}_${field}`;
+    if (fieldErrors[key]) setFieldErrors((e) => { const n = { ...e }; delete n[key]; return n; });
   }
 
-  function addEducation() {
-    setEducation((prev) => [...prev, emptyEducation()]);
-  }
-
+  function addEducation() { setEducation((p) => [...p, emptyEducation()]); }
   function removeEducation(index: number) {
     if (education.length <= 1) return;
-    setEducation((prev) => prev.filter((_, i) => i !== index));
+    setEducation((p) => p.filter((_, i) => i !== index));
   }
-
-  function addEmployment() {
-    setEmployment((prev) => [...prev, emptyEmployment()]);
-  }
-
+  function addEmployment() { setEmployment((p) => [...p, emptyEmployment()]); }
   function removeEmployment(index: number) {
     if (employment.length <= 1) return;
-    setEmployment((prev) => prev.filter((_, i) => i !== index));
+    setEmployment((p) => p.filter((_, i) => i !== index));
   }
 
-  function validateStep2(): string[] {
-    const errors: string[] = [];
+  // ── Local doc helpers ─────────────────────────────────────────────────────
+
+  function addLocalDoc() {
+    setLocalDocs((prev) => [...prev, emptyLocalDoc()]);
+  }
+
+  function removeLocalDoc(index: number) {
+    if (localDocs.length <= 2) return;
+    setLocalDocs((prev) => {
+      const doc = prev[index];
+      if (doc.previewUrl) URL.revokeObjectURL(doc.previewUrl);
+      return prev.filter((_, i) => i !== index);
+    });
+  }
+
+  function updateLocalDoc(index: number, field: "label" | "docType", value: string) {
+    setLocalDocs((prev) => prev.map((d, i) => i === index ? { ...d, [field]: value } : d));
+  }
+
+  function handleLocalDocFile(index: number, e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const previewUrl = file.type.startsWith("image/") ? URL.createObjectURL(file) : null;
+    setLocalDocs((prev) =>
+      prev.map((d, i) => {
+        if (i !== index) return d;
+        if (d.previewUrl) URL.revokeObjectURL(d.previewUrl);
+        const label = d.label || d.docType || file.name;
+        return { ...d, file, previewUrl, label };
+      }),
+    );
+    e.target.value = "";
+  }
+
+  // ── Validation ────────────────────────────────────────────────────────────
+
+  function validateStep1(): FieldErrors {
+    const errors: FieldErrors = {};
+    const req = (field: keyof typeof personal, label: string) => {
+      if (!personal[field].trim()) errors[field] = `${label} is required`;
+    };
+    req("fullName", "Full name");
+    req("cnic", "CNIC");
+    req("dob", "Date of birth");
+    req("age", "Age");
+    req("fatherHusbandName", "Father's / husband's name");
+    req("parentOccupation", "Occupation");
+    req("bloodGroup", "Blood group");
+    req("religion", "Religion");
+    req("nationality", "Nationality");
+    req("contactNumber", "Contact number");
+    req("email", "Email");
+    req("emergencyContactName", "Emergency contact name");
+    req("emergencyContactRelation", "Emergency contact relation");
+    req("emergencyContactNumber", "Emergency contact number");
+    req("presentAddress", "Present address");
+    req("permanentAddress", "Permanent address");
+    return errors;
+  }
+
+  function validateStep2(): FieldErrors {
+    const errors: FieldErrors = {};
     const yearRe = /^\d{4}$/;
     education.forEach((e, i) => {
-      if (!e.degree.trim())
-        errors.push(`Education ${i + 1}: degree is required`);
-      if (!e.institution.trim())
-        errors.push(`Education ${i + 1}: institution is required`);
-      if (!yearRe.test(e.from))
-        errors.push(`Education ${i + 1}: "From" must be a 4-digit year`);
-      if (!yearRe.test(e.to))
-        errors.push(`Education ${i + 1}: "To" must be a 4-digit year`);
+      if (!e.degree.trim()) errors[`edu_${i}_degree`] = "Degree is required";
+      if (!e.institution.trim()) errors[`edu_${i}_institution`] = "Institution is required";
+      if (!yearRe.test(e.from)) errors[`edu_${i}_from`] = "Enter a 4-digit year";
+      if (!yearRe.test(e.to)) errors[`edu_${i}_to`] = "Enter a 4-digit year";
     });
     employment.forEach((e, i) => {
-      if (!e.organization.trim())
-        errors.push(`Employment ${i + 1}: organization is required`);
-      if (!e.position.trim())
-        errors.push(`Employment ${i + 1}: position is required`);
-      if (!yearRe.test(e.from))
-        errors.push(`Employment ${i + 1}: "From" must be a 4-digit year`);
-      if (!yearRe.test(e.to))
-        errors.push(`Employment ${i + 1}: "To" must be a 4-digit year`);
+      if (!e.organization.trim()) errors[`emp_${i}_organization`] = "Organization is required";
+      if (!e.position.trim()) errors[`emp_${i}_position`] = "Position is required";
+      if (!yearRe.test(e.from)) errors[`emp_${i}_from`] = "Enter a 4-digit year";
+      if (!yearRe.test(e.to)) errors[`emp_${i}_to`] = "Enter a 4-digit year";
     });
     return errors;
   }
 
   function handleNextStep() {
-    if (step === 2) {
-      const errors = validateStep2();
-      if (errors.length > 0) {
-        setStepErrors(errors);
+    if (step === 1) {
+      const errors = validateStep1();
+      if (Object.keys(errors).length > 0) {
+        setFieldErrors(errors);
+        setStepErrors(["Please fill in all required fields before continuing."]);
         return;
       }
     }
+    if (step === 2) {
+      const errors = validateStep2();
+      if (Object.keys(errors).length > 0) {
+        setFieldErrors(errors);
+        setStepErrors(["Please fix the highlighted fields before continuing."]);
+        return;
+      }
+    }
+    setFieldErrors({});
     setStepErrors([]);
     if (step < 3) setStep(step + 1);
   }
 
   function previousStep() {
+    setFieldErrors({});
     setStepErrors([]);
     if (step > 1) setStep(step - 1);
   }
 
-  async function handleDocUpload(e: ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(e.target.files ?? []);
-    if (!files.length) return;
-    setIsUploading(true);
-    try {
-      const results = await Promise.all(
-        files.map((file) => onboardingApi.uploadDoc(tempSessionId, file)),
-      );
-      setOnboardingDocs((prev) => [...prev, ...results]);
-    } catch (err) {
-      toast((err as Error).message, "error");
-    } finally {
-      setIsUploading(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
-    }
-  }
+  // ── Submit ────────────────────────────────────────────────────────────────
 
-  async function handleDeleteDoc(id: string) {
-    try {
-      await onboardingApi.deleteDoc(id);
-      setOnboardingDocs((prev) => prev.filter((d) => d.id !== id));
-    } catch (err) {
-      toast((err as Error).message, "error");
-    }
-  }
-
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: { preventDefault(): void }) {
     event.preventDefault();
     if (!declarations.certify) {
       toast("Please certify the form before submitting.", "error");
       return;
     }
 
+    const docsWithFiles = localDocs.filter((d) => d.file !== null);
+    if (docsWithFiles.length < 2) {
+      setDocError("Please attach at least 2 documents (e.g. profile photo + CNIC or supporting document).");
+      return;
+    }
+    setDocError(null);
     setIsSubmitting(true);
+
     try {
+      // Upload all local docs to backend
+      await Promise.all(
+        docsWithFiles.map((d) =>
+          onboardingApi.uploadDoc(tempSessionId, d.file!, d.label || d.docType || d.file!.name),
+        ),
+      );
+
+      // Submit onboarding form data (phone + location write back to Employee row)
       await onboardingApi.submit({
         tempSessionId,
+        phone: personal.contactNumber || undefined,
+        location: personal.presentAddress || undefined,
         education: education.map((e) => ({
           degree: e.degree,
           institution: e.institution,
@@ -301,7 +365,7 @@ export default function Onboarding() {
           duration: e.duration || undefined,
         })),
       });
-      submittedRef.current = true;
+
       await refreshUser();
       setSubmitted(true);
       toast("Onboarding form submitted successfully.", "success");
@@ -312,16 +376,15 @@ export default function Onboarding() {
     }
   }
 
+  // ─── Success screen ───────────────────────────────────────────────────────
+
   if (submitted) {
     return (
       <PageWrapper>
         <div className="max-w-4xl mx-auto bg-white border border-slate-200 rounded-xl shadow-sm p-8">
-          <h1 className="text-2xl font-bold text-slate-900 mb-4">
-            Onboarding Submitted
-          </h1>
+          <h1 className="text-2xl font-bold text-slate-900 mb-4">Onboarding Submitted</h1>
           <p className="text-slate-600 mb-6">
-            Thank you for completing the onboarding form. A member of HR will
-            review your submission and be in touch shortly.
+            Thank you for completing the onboarding form. A member of HR will review your submission and be in touch shortly.
           </p>
           <button
             type="button"
@@ -335,296 +398,225 @@ export default function Onboarding() {
     );
   }
 
+  // ─── Main form ────────────────────────────────────────────────────────────
+
   return (
     <PageWrapper>
       <div className="max-w-6xl mx-auto">
-        <PageHeader
-          title="Employee Onboarding"
-          subtitle="Complete your onboarding details in a few quick steps"
-        />
+        <PageHeader title="Employee Onboarding" subtitle="Complete your onboarding details in a few quick steps" />
 
         <div className="mb-6 flex flex-wrap items-center gap-3 text-sm text-slate-500">
           <span className="font-semibold">Step {step} of 3</span>
           <div className="h-1.5 flex-1 rounded-full bg-slate-100 overflow-hidden">
-            <div
-              className="h-full rounded-full bg-teal-500"
-              style={{ width: `${(step / 3) * 100}%` }}
-            />
+            <div className="h-full rounded-full bg-teal-500" style={{ width: `${(step / 3) * 100}%` }} />
           </div>
         </div>
 
         <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-6">
-          <h2 className="text-lg font-semibold text-slate-900 mb-4">
-            {stepTitle}
-          </h2>
+          <h2 className="text-lg font-semibold text-slate-900 mb-4">{stepTitle}</h2>
           <form onSubmit={handleSubmit} className="space-y-6">
+
             {/* ── Step 1: Personal Details ── */}
             {step === 1 && (
               <div className="grid gap-6 md:grid-cols-2">
-                {[
-                  {
-                    label: "Full Name",
-                    value: personal.fullName,
-                    field: "fullName",
-                  },
-                  { label: "C.N.I.C.#", value: personal.cnic, field: "cnic" },
-                  {
-                    label: "Date of Birth",
-                    value: personal.dob,
-                    field: "dob",
-                    type: "date",
-                  },
-                  {
-                    label: "Age",
-                    value: personal.age,
-                    field: "age",
-                    type: "number",
-                  },
-                  {
-                    label: "Father's / Husband's Name",
-                    value: personal.fatherHusbandName,
-                    field: "fatherHusbandName",
-                  },
-                  {
-                    label: "Father's/Husband's Occupation",
-                    value: personal.parentOccupation,
-                    field: "parentOccupation",
-                  },
-                  {
-                    label: "Gender",
-                    value: personal.gender,
-                    field: "gender",
-                    type: "select",
-                  },
-                  {
-                    label: "Blood Group",
-                    value: personal.bloodGroup,
-                    field: "bloodGroup",
-                  },
-                  {
-                    label: "Marital Status",
-                    value: personal.maritalStatus,
-                    field: "maritalStatus",
-                    type: "select",
-                  },
-                  {
-                    label: "Religion",
-                    value: personal.religion,
-                    field: "religion",
-                  },
-                  {
-                    label: "Nationality",
-                    value: personal.nationality,
-                    field: "nationality",
-                  },
-                  {
-                    label: "Contact Number",
-                    value: personal.contactNumber,
-                    field: "contactNumber",
-                    type: "tel",
-                  },
-                  {
-                    label: "Email ID",
-                    value: personal.email,
-                    field: "email",
-                    type: "email",
-                  },
-                  {
-                    label: "Emergency Contact Person",
-                    value: personal.emergencyContactName,
-                    field: "emergencyContactName",
-                  },
-                  {
-                    label: "Emergency Relation",
-                    value: personal.emergencyContactRelation,
-                    field: "emergencyContactRelation",
-                  },
-                  {
-                    label: "Emergency Contact Number",
-                    value: personal.emergencyContactNumber,
-                    field: "emergencyContactNumber",
-                    type: "tel",
-                  },
-                ].map((input) => (
-                  <div key={input.field}>
-                    <label className="block text-sm font-medium text-slate-700 mb-2">
-                      {input.label}
-                    </label>
-                    {input.type === "select" ? (
-                      <select
-                        value={input.value}
-                        onChange={(e) =>
-                          updatePersonal(
-                            input.field as keyof typeof personal,
-                            e.target.value,
-                          )
-                        }
-                        className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
-                      >
-                        {input.field === "gender" &&
-                          GENDERS.map((option) => (
-                            <option key={option} value={option}>
-                              {option}
-                            </option>
-                          ))}
-                        {input.field === "maritalStatus" &&
-                          MARITAL_STATUSES.map((option) => (
-                            <option key={option} value={option}>
-                              {option}
-                            </option>
-                          ))}
-                      </select>
-                    ) : (
-                      <input
-                        type={input.type ?? "text"}
-                        value={input.value}
-                        onChange={(e) =>
-                          updatePersonal(
-                            input.field as keyof typeof personal,
-                            e.target.value,
-                          )
-                        }
-                        className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
-                      />
-                    )}
-                  </div>
-                ))}
+                {(
+                  [
+                    { label: "Full Name", field: "fullName", placeholder: "e.g. Muhammad Ali Khan" },
+                    { label: "C.N.I.C.#", field: "cnic", placeholder: "e.g. 35202-1234567-1" },
+                    { label: "Date of Birth", field: "dob", type: "date", placeholder: "" },
+                    { label: "Age", field: "age", type: "number", placeholder: "e.g. 28" },
+                    { label: "Father's / Husband's Name", field: "fatherHusbandName", placeholder: "e.g. Muhammad Aslam" },
+                    { label: "Father's / Husband's Occupation", field: "parentOccupation", placeholder: "e.g. Businessman" },
+                    { label: "Gender", field: "gender", type: "select" },
+                    { label: "Blood Group", field: "bloodGroup", placeholder: "e.g. B+" },
+                    { label: "Marital Status", field: "maritalStatus", type: "select" },
+                    { label: "Religion", field: "religion", placeholder: "e.g. Islam" },
+                    { label: "Nationality", field: "nationality", placeholder: "e.g. Pakistani" },
+                    { label: "Contact Number", field: "contactNumber", type: "tel", placeholder: "e.g. +92 300 1234567" },
+                    { label: "Email ID", field: "email", type: "email", placeholder: "e.g. ali@example.com" },
+                    { label: "Emergency Contact Person", field: "emergencyContactName", placeholder: "e.g. Ahmed Khan" },
+                    { label: "Emergency Relation", field: "emergencyContactRelation", placeholder: "e.g. Father" },
+                    { label: "Emergency Contact Number", field: "emergencyContactNumber", type: "tel", placeholder: "e.g. +92 321 7654321" },
+                  ] as Array<{
+                    label: string;
+                    field: keyof typeof personal;
+                    type?: string;
+                    placeholder?: string;
+                  }>
+                ).map(({ label, field, type, placeholder }) => {
+                  const hasError = !!fieldErrors[field];
+                  return (
+                    <div key={field}>
+                      <label className="block text-sm font-medium text-slate-700 mb-1">
+                        {label} <span className="text-red-400">*</span>
+                      </label>
+                      {type === "select" ? (
+                        <select
+                          value={personal[field]}
+                          onChange={(e) => updatePersonal(field, e.target.value)}
+                          className={hasError ? errInput : okInput}
+                        >
+                          {field === "gender" && GENDERS.map((o) => <option key={o}>{o}</option>)}
+                          {field === "maritalStatus" && MARITAL_STATUSES.map((o) => <option key={o}>{o}</option>)}
+                        </select>
+                      ) : (
+                        <input
+                          type={type ?? "text"}
+                          value={personal[field]}
+                          placeholder={placeholder}
+                          onChange={(e) => updatePersonal(field, e.target.value)}
+                          className={hasError ? errInput : okInput}
+                        />
+                      )}
+                      {hasError && (
+                        <p className="mt-1 text-xs text-red-500">{fieldErrors[field]}</p>
+                      )}
+                    </div>
+                  );
+                })}
+
+                {/* Present Address */}
                 <div className="md:col-span-2">
-                  <label className="block text-sm font-medium text-slate-700 mb-2">
-                    Present Address
+                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                    Present Address <span className="text-red-400">*</span>
                   </label>
                   <textarea
                     value={personal.presentAddress}
-                    onChange={(e) =>
-                      updatePersonal("presentAddress", e.target.value)
-                    }
+                    placeholder="e.g. House 12, Street 5, Gulberg III, Lahore"
+                    onChange={(e) => updatePersonal("presentAddress", e.target.value)}
                     rows={3}
-                    className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+                    className={`w-full rounded-lg border px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 ${
+                      fieldErrors.presentAddress
+                        ? "border-red-300 bg-red-50 focus:border-red-400 focus:ring-red-400/20"
+                        : "border-slate-200 bg-slate-50 focus:border-teal-400 focus:ring-teal-500/30"
+                    }`}
                   />
+                  {fieldErrors.presentAddress && (
+                    <p className="mt-1 text-xs text-red-500">{fieldErrors.presentAddress}</p>
+                  )}
                 </div>
+
+                {/* Permanent Address */}
                 <div className="md:col-span-2">
-                  <label className="block text-sm font-medium text-slate-700 mb-2">
-                    Permanent Address
+                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                    Permanent Address <span className="text-red-400">*</span>
                   </label>
                   <textarea
                     value={personal.permanentAddress}
-                    onChange={(e) =>
-                      updatePersonal("permanentAddress", e.target.value)
-                    }
+                    placeholder="e.g. Village Chak 45, Tehsil Gujranwala"
+                    onChange={(e) => updatePersonal("permanentAddress", e.target.value)}
                     rows={3}
-                    className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+                    className={`w-full rounded-lg border px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 ${
+                      fieldErrors.permanentAddress
+                        ? "border-red-300 bg-red-50 focus:border-red-400 focus:ring-red-400/20"
+                        : "border-slate-200 bg-slate-50 focus:border-teal-400 focus:ring-teal-500/30"
+                    }`}
                   />
+                  {fieldErrors.permanentAddress && (
+                    <p className="mt-1 text-xs text-red-500">{fieldErrors.permanentAddress}</p>
+                  )}
                 </div>
+
+                {stepErrors.length > 0 && (
+                  <div className="md:col-span-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3">
+                    <p className="text-sm text-red-600">{stepErrors[0]}</p>
+                  </div>
+                )}
               </div>
             )}
 
             {/* ── Step 2: Education & Employment ── */}
             {step === 2 && (
               <div className="space-y-8">
+
                 {/* Education */}
                 <div>
-                  <h3 className="text-sm font-semibold text-slate-900 mb-3">
-                    Education History
-                  </h3>
+                  <h3 className="text-sm font-semibold text-slate-900 mb-3">Education History</h3>
                   <div className="space-y-4">
                     {education.map((entry, index) => (
-                      <div
-                        key={index}
-                        className="rounded-2xl border border-slate-200 bg-slate-50 p-4"
-                      >
+                      <div key={index} className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
                         <div className="mb-3 flex items-center justify-between">
-                          <span className="text-sm font-medium text-slate-700">
-                            Record {index + 1}
-                          </span>
+                          <span className="text-sm font-medium text-slate-700">Record {index + 1}</span>
                           <button
                             type="button"
                             onClick={() => removeEducation(index)}
                             disabled={education.length === 1}
                             className="rounded p-1 text-slate-400 hover:text-red-500 disabled:cursor-not-allowed disabled:opacity-30"
-                            aria-label="Remove education record"
                           >
                             <X size={14} />
                           </button>
                         </div>
                         <div className="grid gap-4 md:grid-cols-3">
                           <label className="block text-sm text-slate-600">
-                            Degree or Certificate
+                            Degree or Certificate <span className="text-red-400">*</span>
                             <input
                               value={entry.degree}
-                              onChange={(e) =>
-                                updateEducation(
-                                  index,
-                                  "degree",
-                                  e.target.value,
-                                )
-                              }
-                              className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
+                              placeholder="e.g. Bachelor of Science"
+                              onChange={(e) => updateEducation(index, "degree", e.target.value)}
+                              className={fieldErrors[`edu_${index}_degree`] ? cardErrInput : cardInput}
                             />
+                            {fieldErrors[`edu_${index}_degree`] && (
+                              <p className="mt-1 text-xs text-red-500">{fieldErrors[`edu_${index}_degree`]}</p>
+                            )}
                           </label>
                           <label className="block text-sm text-slate-600">
-                            Institution
+                            Institution <span className="text-red-400">*</span>
                             <input
                               value={entry.institution}
-                              onChange={(e) =>
-                                updateEducation(
-                                  index,
-                                  "institution",
-                                  e.target.value,
-                                )
-                              }
-                              className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
+                              placeholder="e.g. University of Punjab"
+                              onChange={(e) => updateEducation(index, "institution", e.target.value)}
+                              className={fieldErrors[`edu_${index}_institution`] ? cardErrInput : cardInput}
                             />
+                            {fieldErrors[`edu_${index}_institution`] && (
+                              <p className="mt-1 text-xs text-red-500">{fieldErrors[`edu_${index}_institution`]}</p>
+                            )}
                           </label>
                           <label className="block text-sm text-slate-600">
                             Specialization
                             <input
                               value={entry.specialization}
-                              onChange={(e) =>
-                                updateEducation(
-                                  index,
-                                  "specialization",
-                                  e.target.value,
-                                )
-                              }
-                              className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
+                              placeholder="e.g. Computer Science"
+                              onChange={(e) => updateEducation(index, "specialization", e.target.value)}
+                              className={cardInput}
                             />
                           </label>
                         </div>
                         <div className="mt-4 grid gap-4 md:grid-cols-3">
                           <label className="block text-sm text-slate-600">
-                            From (year)
+                            From (year) <span className="text-red-400">*</span>
                             <input
                               type="text"
-                              placeholder="YYYY"
+                              placeholder="e.g. 2018"
                               maxLength={4}
                               value={entry.from}
-                              onChange={(e) =>
-                                updateEducation(index, "from", e.target.value)
-                              }
-                              className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
+                              onChange={(e) => updateEducation(index, "from", e.target.value)}
+                              className={fieldErrors[`edu_${index}_from`] ? cardErrInput : cardInput}
                             />
+                            {fieldErrors[`edu_${index}_from`] && (
+                              <p className="mt-1 text-xs text-red-500">{fieldErrors[`edu_${index}_from`]}</p>
+                            )}
                           </label>
                           <label className="block text-sm text-slate-600">
-                            To (year)
+                            To (year) <span className="text-red-400">*</span>
                             <input
                               type="text"
-                              placeholder="YYYY"
+                              placeholder="e.g. 2022"
                               maxLength={4}
                               value={entry.to}
-                              onChange={(e) =>
-                                updateEducation(index, "to", e.target.value)
-                              }
-                              className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
+                              onChange={(e) => updateEducation(index, "to", e.target.value)}
+                              className={fieldErrors[`edu_${index}_to`] ? cardErrInput : cardInput}
                             />
+                            {fieldErrors[`edu_${index}_to`] && (
+                              <p className="mt-1 text-xs text-red-500">{fieldErrors[`edu_${index}_to`]}</p>
+                            )}
                           </label>
                           <label className="block text-sm text-slate-600">
                             % / GPA
                             <input
                               value={entry.gpa}
-                              onChange={(e) =>
-                                updateEducation(index, "gpa", e.target.value)
-                              }
-                              className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
+                              placeholder="e.g. 3.5"
+                              onChange={(e) => updateEducation(index, "gpa", e.target.value)}
+                              className={cardInput}
                             />
                           </label>
                         </div>
@@ -642,99 +634,84 @@ export default function Onboarding() {
 
                 {/* Employment */}
                 <div>
-                  <h3 className="text-sm font-semibold text-slate-900 mb-3">
-                    Employment History
-                  </h3>
+                  <h3 className="text-sm font-semibold text-slate-900 mb-3">Employment History</h3>
                   <div className="space-y-4">
                     {employment.map((entry, index) => (
-                      <div
-                        key={index}
-                        className="rounded-2xl border border-slate-200 bg-slate-50 p-4"
-                      >
+                      <div key={index} className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
                         <div className="mb-3 flex items-center justify-between">
-                          <span className="text-sm font-medium text-slate-700">
-                            Record {index + 1}
-                          </span>
+                          <span className="text-sm font-medium text-slate-700">Record {index + 1}</span>
                           <button
                             type="button"
                             onClick={() => removeEmployment(index)}
                             disabled={employment.length === 1}
                             className="rounded p-1 text-slate-400 hover:text-red-500 disabled:cursor-not-allowed disabled:opacity-30"
-                            aria-label="Remove employment record"
                           >
                             <X size={14} />
                           </button>
                         </div>
                         <div className="grid gap-4 md:grid-cols-3">
                           <label className="block text-sm text-slate-600">
-                            Organization
+                            Organization <span className="text-red-400">*</span>
                             <input
                               value={entry.organization}
-                              onChange={(e) =>
-                                updateEmployment(
-                                  index,
-                                  "organization",
-                                  e.target.value,
-                                )
-                              }
-                              className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
+                              placeholder="e.g. Tech Solutions Pvt Ltd"
+                              onChange={(e) => updateEmployment(index, "organization", e.target.value)}
+                              className={fieldErrors[`emp_${index}_organization`] ? cardErrInput : cardInput}
                             />
+                            {fieldErrors[`emp_${index}_organization`] && (
+                              <p className="mt-1 text-xs text-red-500">{fieldErrors[`emp_${index}_organization`]}</p>
+                            )}
                           </label>
                           <label className="block text-sm text-slate-600">
-                            Position
+                            Position <span className="text-red-400">*</span>
                             <input
                               value={entry.position}
-                              onChange={(e) =>
-                                updateEmployment(
-                                  index,
-                                  "position",
-                                  e.target.value,
-                                )
-                              }
-                              className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
+                              placeholder="e.g. Senior Developer"
+                              onChange={(e) => updateEmployment(index, "position", e.target.value)}
+                              className={fieldErrors[`emp_${index}_position`] ? cardErrInput : cardInput}
                             />
+                            {fieldErrors[`emp_${index}_position`] && (
+                              <p className="mt-1 text-xs text-red-500">{fieldErrors[`emp_${index}_position`]}</p>
+                            )}
                           </label>
                           <label className="block text-sm text-slate-600">
                             Duration
                             <input
                               value={entry.duration}
-                              onChange={(e) =>
-                                updateEmployment(
-                                  index,
-                                  "duration",
-                                  e.target.value,
-                                )
-                              }
-                              className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
+                              placeholder="e.g. 2 years"
+                              onChange={(e) => updateEmployment(index, "duration", e.target.value)}
+                              className={cardInput}
                             />
                           </label>
                         </div>
                         <div className="mt-4 grid gap-4 md:grid-cols-2">
                           <label className="block text-sm text-slate-600">
-                            From (year)
+                            From (year) <span className="text-red-400">*</span>
                             <input
                               type="text"
-                              placeholder="YYYY"
+                              placeholder="e.g. 2020"
                               maxLength={4}
                               value={entry.from}
-                              onChange={(e) =>
-                                updateEmployment(index, "from", e.target.value)
-                              }
-                              className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
+                              onChange={(e) => updateEmployment(index, "from", e.target.value)}
+                              className={fieldErrors[`emp_${index}_from`] ? cardErrInput : cardInput}
                             />
+                            {fieldErrors[`emp_${index}_from`] && (
+                              <p className="mt-1 text-xs text-red-500">{fieldErrors[`emp_${index}_from`]}</p>
+                            )}
                           </label>
                           <label className="block text-sm text-slate-600">
-                            To (year)
+                            To (year) <span className="text-red-400">*</span>
                             <input
                               type="text"
-                              placeholder="YYYY"
+                              placeholder="e.g. 2022"
                               maxLength={4}
                               value={entry.to}
-                              onChange={(e) =>
-                                updateEmployment(index, "to", e.target.value)
-                              }
-                              className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
+                              onChange={(e) => updateEmployment(index, "to", e.target.value)}
+                              className={fieldErrors[`emp_${index}_to`] ? cardErrInput : cardInput}
                             />
+                            {fieldErrors[`emp_${index}_to`] && (
+                              <p className="mt-1 text-xs text-red-500">{fieldErrors[`emp_${index}_to`]}</p>
+                            )}
                           </label>
                         </div>
                       </div>
@@ -755,12 +732,7 @@ export default function Onboarding() {
                     May we inquire with your present employer?
                     <select
                       value={declarations.canContactEmployer}
-                      onChange={(e) =>
-                        setDeclarations((current) => ({
-                          ...current,
-                          canContactEmployer: e.target.value,
-                        }))
-                      }
+                      onChange={(e) => setDeclarations((c) => ({ ...c, canContactEmployer: e.target.value }))}
                       className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
                     >
                       <option>Yes</option>
@@ -771,12 +743,7 @@ export default function Onboarding() {
                     Do you have a relative in this company?
                     <select
                       value={declarations.hasRelativeAtCompany}
-                      onChange={(e) =>
-                        setDeclarations((current) => ({
-                          ...current,
-                          hasRelativeAtCompany: e.target.value,
-                        }))
-                      }
+                      onChange={(e) => setDeclarations((c) => ({ ...c, hasRelativeAtCompany: e.target.value }))}
                       className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
                     >
                       <option>No</option>
@@ -787,12 +754,8 @@ export default function Onboarding() {
                     Relative name and relationship
                     <input
                       value={declarations.relativeDetails}
-                      onChange={(e) =>
-                        setDeclarations((current) => ({
-                          ...current,
-                          relativeDetails: e.target.value,
-                        }))
-                      }
+                      placeholder="e.g. Usman Khan — Brother"
+                      onChange={(e) => setDeclarations((c) => ({ ...c, relativeDetails: e.target.value }))}
                       className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
                     />
                   </label>
@@ -800,12 +763,7 @@ export default function Onboarding() {
                     Do you have any medical condition?
                     <select
                       value={declarations.hasMedicalCondition}
-                      onChange={(e) =>
-                        setDeclarations((current) => ({
-                          ...current,
-                          hasMedicalCondition: e.target.value,
-                        }))
-                      }
+                      onChange={(e) => setDeclarations((c) => ({ ...c, hasMedicalCondition: e.target.value }))}
                       className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
                     >
                       <option>No</option>
@@ -816,12 +774,7 @@ export default function Onboarding() {
                     Do you have any criminal conviction?
                     <select
                       value={declarations.hasCriminalRecord}
-                      onChange={(e) =>
-                        setDeclarations((current) => ({
-                          ...current,
-                          hasCriminalRecord: e.target.value,
-                        }))
-                      }
+                      onChange={(e) => setDeclarations((c) => ({ ...c, hasCriminalRecord: e.target.value }))}
                       className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
                     >
                       <option>No</option>
@@ -832,12 +785,8 @@ export default function Onboarding() {
                     Medical condition or medication details
                     <textarea
                       value={declarations.medicalCondition}
-                      onChange={(e) =>
-                        setDeclarations((current) => ({
-                          ...current,
-                          medicalCondition: e.target.value,
-                        }))
-                      }
+                      placeholder="e.g. Diabetes — on insulin"
+                      onChange={(e) => setDeclarations((c) => ({ ...c, medicalCondition: e.target.value }))}
                       rows={2}
                       className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
                     />
@@ -846,27 +795,18 @@ export default function Onboarding() {
                     Crime details
                     <textarea
                       value={declarations.criminalDetails}
-                      onChange={(e) =>
-                        setDeclarations((current) => ({
-                          ...current,
-                          criminalDetails: e.target.value,
-                        }))
-                      }
+                      placeholder="e.g. No criminal record"
+                      onChange={(e) => setDeclarations((c) => ({ ...c, criminalDetails: e.target.value }))}
                       rows={2}
                       className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
                     />
                   </label>
                 </div>
 
-                {/* Inline step errors */}
                 {stepErrors.length > 0 && (
-                  <ul className="space-y-1 rounded-lg border border-red-200 bg-red-50 px-4 py-3">
-                    {stepErrors.map((err) => (
-                      <li key={err} className="text-sm text-red-600">
-                        {err}
-                      </li>
-                    ))}
-                  </ul>
+                  <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3">
+                    <p className="text-sm text-red-600">{stepErrors[0]}</p>
+                  </div>
                 )}
               </div>
             )}
@@ -876,132 +816,139 @@ export default function Onboarding() {
               <div className="space-y-6">
                 <div className="grid gap-6 md:grid-cols-2">
                   <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                    <h3 className="text-sm font-semibold text-slate-900 mb-3">
-                      Personal Summary
-                    </h3>
-                    <p className="text-sm text-slate-600">
-                      <strong>Name:</strong> {personal.fullName || "—"}
-                    </p>
-                    <p className="text-sm text-slate-600">
-                      <strong>CNIC:</strong> {personal.cnic || "—"}
-                    </p>
-                    <p className="text-sm text-slate-600">
-                      <strong>DOB / Age:</strong> {personal.dob || "—"} /{" "}
-                      {personal.age || "—"}
-                    </p>
-                    <p className="text-sm text-slate-600">
-                      <strong>Gender:</strong> {personal.gender}
-                    </p>
-                    <p className="text-sm text-slate-600">
-                      <strong>Contact:</strong>{" "}
-                      {personal.contactNumber || "—"}
-                    </p>
-                    <p className="text-sm text-slate-600">
-                      <strong>Email:</strong> {personal.email || "—"}
-                    </p>
+                    <h3 className="text-sm font-semibold text-slate-900 mb-3">Personal Summary</h3>
+                    <p className="text-sm text-slate-600"><strong>Name:</strong> {personal.fullName || "—"}</p>
+                    <p className="text-sm text-slate-600"><strong>CNIC:</strong> {personal.cnic || "—"}</p>
+                    <p className="text-sm text-slate-600"><strong>DOB / Age:</strong> {personal.dob || "—"} / {personal.age || "—"}</p>
+                    <p className="text-sm text-slate-600"><strong>Gender:</strong> {personal.gender}</p>
+                    <p className="text-sm text-slate-600"><strong>Contact:</strong> {personal.contactNumber || "—"}</p>
+                    <p className="text-sm text-slate-600"><strong>Email:</strong> {personal.email || "—"}</p>
                   </div>
                   <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                    <h3 className="text-sm font-semibold text-slate-900 mb-3">
-                      Declarations
-                    </h3>
-                    <p className="text-sm text-slate-600">
-                      <strong>Contact employer:</strong>{" "}
-                      {declarations.canContactEmployer}
-                    </p>
-                    <p className="text-sm text-slate-600">
-                      <strong>Relative at company:</strong>{" "}
-                      {declarations.hasRelativeAtCompany}
-                    </p>
-                    <p className="text-sm text-slate-600">
-                      <strong>Medical condition:</strong>{" "}
-                      {declarations.hasMedicalCondition}
-                    </p>
-                    <p className="text-sm text-slate-600">
-                      <strong>Criminal record:</strong>{" "}
-                      {declarations.hasCriminalRecord}
-                    </p>
+                    <h3 className="text-sm font-semibold text-slate-900 mb-3">Declarations</h3>
+                    <p className="text-sm text-slate-600"><strong>Contact employer:</strong> {declarations.canContactEmployer}</p>
+                    <p className="text-sm text-slate-600"><strong>Relative at company:</strong> {declarations.hasRelativeAtCompany}</p>
+                    <p className="text-sm text-slate-600"><strong>Medical condition:</strong> {declarations.hasMedicalCondition}</p>
+                    <p className="text-sm text-slate-600"><strong>Criminal record:</strong> {declarations.hasCriminalRecord}</p>
                   </div>
                 </div>
 
-                {/* Documents upload */}
+                {/* ── Documents ── */}
                 <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                  <h3 className="text-sm font-semibold text-slate-900 mb-3 flex items-center gap-2">
-                    Onboarding Documents
-                    {onboardingDocs.length > 0 && (
-                      <span className="rounded-full bg-teal-100 px-2 py-0.5 text-xs text-teal-700">
-                        {onboardingDocs.length} attached
+                  <div className="flex items-center justify-between mb-3">
+                    <h3 className="text-sm font-semibold text-slate-900">
+                      Documents <span className="text-red-400">*</span>
+                      <span className="ml-2 text-xs font-normal text-slate-400">
+                        min. 2 required (profile photo + supporting doc)
                       </span>
-                    )}
-                  </h3>
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    multiple
-                    hidden
-                    accept=".pdf,.jpg,.jpeg,.png,.docx"
-                    onChange={handleDocUpload}
-                  />
+                    </h3>
+                    <span className="rounded-full bg-teal-100 px-2 py-0.5 text-xs text-teal-700">
+                      {localDocs.filter((d) => d.file).length} / {localDocs.length} attached
+                    </span>
+                  </div>
+
+                  <div className="space-y-2">
+                    {localDocs.map((doc, index) => (
+                      <div
+                        key={doc.localId}
+                        className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2"
+                      >
+                        {/* Thumbnail / placeholder */}
+                        <div className="shrink-0 w-8 h-8 rounded border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden">
+                          {doc.previewUrl ? (
+                            <img
+                              src={doc.previewUrl}
+                              alt=""
+                              className="w-full h-full object-cover"
+                            />
+                          ) : doc.file ? (
+                            getLocalDocIcon(doc.file)
+                          ) : (
+                            <Upload size={12} className="text-slate-300" />
+                          )}
+                        </div>
+
+                        {/* Label input */}
+                        <input
+                          value={doc.label}
+                          placeholder="Document name"
+                          onChange={(e) => updateLocalDoc(index, "label", e.target.value)}
+                          className="flex-1 min-w-0 rounded border border-slate-200 px-2 py-1.5 text-xs text-slate-700 focus:border-teal-400 focus:outline-none"
+                        />
+
+                        {/* Type select */}
+                        <select
+                          value={doc.docType}
+                          onChange={(e) => updateLocalDoc(index, "docType", e.target.value)}
+                          className="shrink-0 rounded border border-slate-200 px-2 py-1.5 text-xs text-slate-700 focus:border-teal-400 focus:outline-none bg-white"
+                        >
+                          <option value="">— type —</option>
+                          {DOC_TYPES.map((t) => (
+                            <option key={t} value={t}>{t}</option>
+                          ))}
+                        </select>
+
+                        {/* Hidden file input per slot */}
+                        <input
+                          ref={(el) => { docInputRefs.current[index] = el; }}
+                          type="file"
+                          hidden
+                          accept=".pdf,.jpg,.jpeg,.png,.docx,.doc"
+                          onChange={(e) => handleLocalDocFile(index, e)}
+                        />
+
+                        {/* Choose / Change */}
+                        <button
+                          type="button"
+                          onClick={() => docInputRefs.current[index]?.click()}
+                          className="shrink-0 rounded border border-slate-300 px-2 py-1 text-xs text-slate-600 hover:bg-slate-50 whitespace-nowrap"
+                        >
+                          {doc.file ? "Change" : "Choose"}
+                        </button>
+
+                        {/* Remove slot */}
+                        <button
+                          type="button"
+                          onClick={() => removeLocalDoc(index)}
+                          disabled={localDocs.length <= 2}
+                          className="shrink-0 text-slate-400 hover:text-red-500 disabled:cursor-not-allowed disabled:opacity-30"
+                          title={localDocs.length <= 2 ? "Minimum 2 documents required" : "Remove"}
+                        >
+                          <X size={14} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+
                   <button
                     type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    disabled={isUploading}
-                    className="inline-flex items-center gap-2 rounded-lg border border-dashed border-slate-300 bg-white px-4 py-2 text-sm text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+                    onClick={addLocalDoc}
+                    className="mt-3 inline-flex items-center gap-2 rounded-lg border border-dashed border-slate-300 bg-white px-4 py-2 text-sm text-slate-600 hover:bg-slate-50"
                   >
-                    <Upload size={14} />
-                    {isUploading ? "Uploading..." : "Upload Documents"}
+                    <Plus size={14} /> Add Document
                   </button>
-                  {onboardingDocs.length > 0 && (
-                    <div className="mt-3 space-y-2">
-                      {onboardingDocs.map((doc) => (
-                        <div
-                          key={doc.id}
-                          className="flex items-center gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2"
-                        >
-                          {getDocIcon(doc.type)}
-                          <span className="flex-1 truncate text-sm text-slate-700">
-                            {doc.name}
-                          </span>
-                          {doc.size && (
-                            <span className="shrink-0 text-xs text-slate-400">
-                              {formatBytes(doc.size)}
-                            </span>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteDoc(doc.id)}
-                            className="shrink-0 text-slate-400 hover:text-red-500"
-                            aria-label="Remove document"
-                          >
-                            <X size={14} />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
+
+                  {docError && (
+                    <p className="mt-2 text-xs text-red-500">{docError}</p>
                   )}
                 </div>
 
                 {/* Certification */}
                 <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                  <label className="flex items-center gap-3 text-sm text-slate-600">
+                  <label className="flex items-center gap-3 text-sm text-slate-600 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={declarations.certify}
-                      onChange={(e) =>
-                        setDeclarations((current) => ({
-                          ...current,
-                          certify: e.target.checked,
-                        }))
-                      }
+                      onChange={(e) => setDeclarations((c) => ({ ...c, certify: e.target.checked }))}
                       className="h-4 w-4 rounded border-slate-300 text-teal-600 focus:ring-teal-500"
                     />
-                    I certify that all information provided is true, correct,
-                    and complete to the best of my knowledge.
+                    I certify that all information provided is true, correct, and complete to the best of my knowledge.
                   </label>
                 </div>
               </div>
             )}
 
-            {/* ── Navigation buttons ── */}
+            {/* ── Navigation ── */}
             <div className="flex flex-wrap items-center gap-3 pt-4">
               <button
                 type="button"

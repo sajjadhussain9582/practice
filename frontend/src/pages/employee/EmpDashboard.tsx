@@ -104,7 +104,13 @@ export default function EmpDashboard() {
         department: profile.department?.name ?? null,
         role: profile.jobRole?.name ?? null,
         location: profile.location ?? null,
-        avatar: profile.avatar ?? profile.name.slice(0, 2).toUpperCase(),
+        avatar: profile.name
+          .split(" ")
+          .map((p) => p[0])
+          .filter(Boolean)
+          .join("")
+          .toUpperCase()
+          .slice(0, 2) || "EM",
       });
       setStats(myStats);
 
@@ -145,8 +151,8 @@ export default function EmpDashboard() {
   const statusSubtitle = clockedIn
     ? `Since ${clockTime}`
     : sessionDuration
-    ? `Worked ${sessionDuration}`
-    : "Haven't clocked in yet";
+      ? `Worked ${sessionDuration}`
+      : "Haven't clocked in yet";
 
   async function handleClock() {
     if (!isAuthenticated || user?.role !== "EMPLOYEE") return;
@@ -260,9 +266,21 @@ export default function EmpDashboard() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <StatCard
           title="Today's Status"
-          value={clockedIn ? "Clocked In" : sessionDuration ? "Checked In" : "Not Clocked In"}
+          value={
+            clockedIn
+              ? "Clocked In"
+              : sessionDuration
+                ? "Checked In"
+                : "Not Clocked In"
+          }
           subtitle={statusSubtitle}
-          subtitleColor={clockedIn ? "text-emerald-500" : sessionDuration ? "text-blue-500" : "text-amber-500"}
+          subtitleColor={
+            clockedIn
+              ? "text-emerald-500"
+              : sessionDuration
+                ? "text-blue-500"
+                : "text-amber-500"
+          }
           icon={<Clock size={20} className="text-teal-600" />}
           iconBg="bg-teal-50"
         />

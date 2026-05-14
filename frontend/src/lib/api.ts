@@ -136,6 +136,8 @@ export type OnboardingDocRecord = {
 
 export type OnboardingSubmitPayload = {
   tempSessionId: string;
+  phone?: string;
+  location?: string;
   education: Array<{
     degree: string;
     institution: string;
@@ -309,6 +311,7 @@ export interface EmployeeHistoryResponse {
     role: string | null;
     status: "ACTIVE" | "INACTIVE" | "ON_LEAVE";
     joinDate: string;
+    avatarUrl: string | null;
   };
   attendance: Array<{
     id: string;
@@ -920,18 +923,19 @@ export const leavePolicies = {
 
 // ─── Onboarding ───────────────────────────────────────────────────────────────
 export const onboarding = {
-  uploadDoc: (tempSessionId: string, file: File) => {
+  uploadDoc: async (tempSessionId: string, file: File, label?: string) => {
     const formData = new FormData();
     formData.set("file", file);
     formData.set("tempSessionId", tempSessionId);
-    formData.set("name", file.name);
+    formData.set("name", label ?? file.name);
     formData.set("type", file.name.split(".").pop()?.toUpperCase() ?? "FILE");
     formData.set("size", String(file.size));
-    return requestFormData<OnboardingDocRecord>(
+    const res = await requestFormData<{ success: boolean; data: OnboardingDocRecord }>(
       "/api/onboarding/documents",
       formData,
       { method: "POST" },
     );
+    return res.data;
   },
   deleteDoc: (id: string) =>
     request<{ success: boolean }>(`/api/onboarding/documents/${id}`, {
@@ -942,6 +946,11 @@ export const onboarding = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  repairAvatar: () =>
+    request<{ success: boolean; avatarUrl: string | null }>(
+      "/api/onboarding/repair-avatar",
+      { method: "POST" },
+    ),
 };
 
 // ─── Dashboard ────────────────────────────────────────────────────────────────
