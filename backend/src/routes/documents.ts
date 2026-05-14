@@ -120,7 +120,7 @@ router.get("/", requireRole("HR_ADMIN", "EMPLOYEE"), async (req, res) => {
 
   const isEmployee = req.user.role === "EMPLOYEE";
 
-  const documents = await prisma.document.findMany({
+  const hrDocs = await prisma.document.findMany({
     where: {
       orgId: req.user.orgId!,
       ...(isEmployee
@@ -141,7 +141,51 @@ router.get("/", requireRole("HR_ADMIN", "EMPLOYEE"), async (req, res) => {
     orderBy: { createdAt: "desc" },
   });
 
-  res.json(documents.map(toDocumentResponse));
+  // Include onboarding documents:
+  //   HR viewing a specific employee → use the employeeId query param
+  //   Employee viewing own docs     → use req.user.employeeId
+  let onboardingDocs: Array<{
+    id: string; orgId: string; employeeId: string | null;
+    name: string; fileUrl: string | null; filePath: string | null;
+    type: string; size: string | null; createdAt: Date;
+    uploader: { email: string } | null;
+  }> = [];
+
+  const onboardingEmployeeId = isEmployee ? req.user.employeeId : (employeeId ?? null);
+
+  if (onboardingEmployeeId && !category) {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const db = prisma as any;
+      onboardingDocs = await db.onboardingDocument.findMany({
+        where: { orgId: req.user.orgId!, employeeId: onboardingEmployeeId },
+        include: { uploader: { select: { email: true } } },
+        orderBy: { createdAt: 'asc' },
+      });
+    } catch {
+      // Table may not exist yet (migration pending) — return HR docs only
+    }
+  }
+
+  const mapped = [
+    ...hrDocs.map(toDocumentResponse),
+    ...onboardingDocs.map((d) => ({
+      id: d.id,
+      orgId: d.orgId,
+      employeeId: d.employeeId,
+      name: d.name,
+      category: "IDENTITY" as const,
+      url: d.fileUrl,
+      fileUrl: d.fileUrl,
+      filePath: d.filePath,
+      size: d.size,
+      type: d.type,
+      uploadedBy: d.uploader?.email ?? null,
+      createdAt: d.createdAt.toISOString(),
+    })),
+  ];
+
+  res.json(mapped);
 });
 
 // ─── Upload document (HR Admin / Employee self-upload) ───────────────────────

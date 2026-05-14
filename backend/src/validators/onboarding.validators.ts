@@ -14,6 +14,8 @@ export const uploadOnboardingDocSchema = z.object({
 export const submitOnboardingSchema = z.object({
   body: z.object({
     tempSessionId: z.string().min(1),
+    phone: z.string().optional(),
+    location: z.string().optional(),
     education: z
       .array(
         z.object({

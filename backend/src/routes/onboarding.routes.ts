@@ -168,8 +168,10 @@ router.post(
         return;
       }
 
-      const { tempSessionId, education, employment } = req.body as {
+      const { tempSessionId, phone, location, education, employment } = req.body as {
         tempSessionId: string;
+        phone?: string;
+        location?: string;
         education: Array<{
           degree: string;
           institution: string;
@@ -193,6 +195,8 @@ router.post(
         tempSessionId,
         education,
         employment,
+        phone,
+        location,
       );
 
       await createAuditLog({
@@ -208,6 +212,32 @@ router.post(
       res.json({ success: true });
     } catch (err) {
       console.error('[onboarding] submit error:', err);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  },
+);
+
+// ─── POST /api/onboarding/repair-avatar ──────────────────────────────────────
+// Silently re-runs profile-photo detection and patches avatarUrl if wrong.
+router.post(
+  '/repair-avatar',
+  authenticate,
+  requireOrgAccess,
+  async (req: Request, res: Response): Promise<void> => {
+    try {
+      if (!req.user.employeeId) {
+        res.status(403).json({ error: 'Only employees can repair their avatar' });
+        return;
+      }
+
+      const avatarUrl = await onboardingService.repairEmployeeAvatar(
+        req.user.employeeId,
+        req.user.orgId!,
+      );
+
+      res.json({ success: true, avatarUrl });
+    } catch (err) {
+      console.error('[onboarding] repairAvatar error:', err);
       res.status(500).json({ error: 'Internal server error' });
     }
   },

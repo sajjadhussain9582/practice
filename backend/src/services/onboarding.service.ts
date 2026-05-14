@@ -68,15 +68,19 @@ type EmploymentInput = {
   duration?: string;
 };
 
+const IMAGE_TYPES = ['JPG', 'JPEG', 'PNG', 'GIF', 'WEBP'];
+
 export async function submitOnboarding(
   employeeId: string,
   orgId: string,
   tempSessionId: string,
   education: EducationInput[],
   employment: EmploymentInput[],
+  phone?: string,
+  location?: string,
 ): Promise<void> {
-  await prisma.$transaction([
-    prisma.educationHistory.createMany({
+  await prisma.$transaction(async (tx) => {
+    await tx.educationHistory.createMany({
       data: education.map((e) => ({
         orgId,
         employeeId,
@@ -87,8 +91,9 @@ export async function submitOnboarding(
         from: yearToDate(e.from),
         to: yearToDate(e.to),
       })),
-    }),
-    prisma.employmentHistory.createMany({
+    });
+
+    await tx.employmentHistory.createMany({
       data: employment.map((e) => ({
         orgId,
         employeeId,
@@ -98,16 +103,87 @@ export async function submitOnboarding(
         to: yearToDate(e.to),
         duration: e.duration,
       })),
-    }),
-    prisma.onboardingDocument.updateMany({
+    });
+
+    // Link all temp-session docs to this employee
+    await tx.onboardingDocument.updateMany({
       where: { tempSessionId, employeeId: null },
       data: { employeeId, tempSessionId: null },
-    }),
-    prisma.employee.update({
+    });
+
+    // Prefer explicitly named profile photo; only fall back to any image if none found
+    let profilePhoto = await tx.onboardingDocument.findFirst({
+      where: {
+        employeeId,
+        name: { contains: 'Profile Photo', mode: 'insensitive' },
+      },
+      select: { fileUrl: true, filePath: true },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    if (!profilePhoto) {
+      profilePhoto = await tx.onboardingDocument.findFirst({
+        where: {
+          employeeId,
+          type: { in: IMAGE_TYPES },
+        },
+        select: { fileUrl: true, filePath: true },
+        orderBy: { createdAt: 'asc' },
+      });
+    }
+
+    await tx.employee.update({
       where: { id: employeeId },
-      data: { onboardingCompleted: true },
-    }),
-  ]);
+      data: {
+        onboardingCompleted: true,
+        ...(phone ? { phone } : {}),
+        ...(location ? { location } : {}),
+        ...(profilePhoto?.fileUrl
+          ? { avatarUrl: profilePhoto.fileUrl, avatarPath: profilePhoto.filePath ?? undefined }
+          : {}),
+      },
+    });
+  });
+}
+
+export async function repairEmployeeAvatar(
+  employeeId: string,
+  orgId: string,
+): Promise<string | null> {
+  // Find the correct profile photo — name match first, then any image
+  let profileDoc = await prisma.onboardingDocument.findFirst({
+    where: { employeeId, orgId, name: { contains: 'Profile Photo', mode: 'insensitive' } },
+    select: { fileUrl: true, filePath: true },
+    orderBy: { createdAt: 'asc' },
+  });
+
+  if (!profileDoc) {
+    profileDoc = await prisma.onboardingDocument.findFirst({
+      where: { employeeId, orgId, type: { in: IMAGE_TYPES } },
+      select: { fileUrl: true, filePath: true },
+      orderBy: { createdAt: 'asc' },
+    });
+  }
+
+  if (!profileDoc?.fileUrl) return null;
+
+  // Only update if the stored avatarUrl doesn't already match
+  const employee = await prisma.employee.findUnique({
+    where: { id: employeeId },
+    select: { avatarUrl: true },
+  });
+
+  if (employee?.avatarUrl === profileDoc.fileUrl) return profileDoc.fileUrl;
+
+  await prisma.employee.update({
+    where: { id: employeeId },
+    data: {
+      avatarUrl: profileDoc.fileUrl,
+      avatarPath: profileDoc.filePath ?? undefined,
+    },
+  });
+
+  return profileDoc.fileUrl;
 }
 
 export async function cleanupOrphanDocs(): Promise<number> {

@@ -403,6 +403,7 @@ router.get(
           role: employee.jobRole?.name ?? null,
           status: employee.status,
           joinDate: employee.joinDate,
+          avatarUrl: employee.avatarUrl ?? null,
         },
         attendance,
         leave,
