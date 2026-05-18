@@ -8,6 +8,7 @@ import {
   PageHeader,
   PageWrapper,
 } from "../components/ui";
+import { useToast } from "../components/Toast";
 import {
   leave,
   type LeaveBalanceRecord,
@@ -75,6 +76,12 @@ export default function Leave() {
   );
   const [rejectNote, setRejectNote] = useState("");
   const [rejectSubmitting, setRejectSubmitting] = useState(false);
+  const [approvingRequest, setApprovingRequest] = useState<LeaveRow | null>(
+    null,
+  );
+  const [approveNote, setApproveNote] = useState("");
+  const [approveSubmitting, setApproveSubmitting] = useState(false);
+  const toast = useToast();
 
   const loadLeaveData = useCallback(async () => {
     setLoading(true);
@@ -160,36 +167,33 @@ export default function Leave() {
       ).length,
     [requests],
   );
-  const teamRemaining = useMemo(() => {
-    return balances.reduce(
-      (summary, balance) => ({
-        annual:
-          summary.annual +
-          Math.max(0, balance.annualLeaveTotal - balance.annualLeaveUsed),
-        sick:
-          summary.sick +
-          Math.max(0, balance.sickLeaveTotal - balance.sickLeaveUsed),
-        personal:
-          summary.personal +
-          Math.max(0, balance.personalLeaveTotal - balance.personalLeaveUsed),
-        maternity:
-          summary.maternity +
-          Math.max(0, balance.maternityLeaveTotal - balance.maternityLeaveUsed),
-      }),
-      { annual: 0, sick: 0, personal: 0, maternity: 0 },
-    );
-  }, [balances]);
 
-  async function handleApprove(id: string) {
-    setActionId(id);
+  function handleApproveClick(request: LeaveRow) {
+    setApprovingRequest(request);
+    setApproveNote(request.reviewNote ?? "");
+  }
+
+  async function handleApproveConfirm() {
+    if (!approvingRequest) return;
+
+    const note = approveNote.trim();
+    setApproveSubmitting(true);
+    setActionId(approvingRequest.id);
     try {
-      await leave.approve(id);
+      await leave.approve(
+        approvingRequest.id,
+        note.length > 0 ? note : undefined,
+      );
       await loadLeaveData();
+      toast("Leave request approved.", "success");
+      setApprovingRequest(null);
+      setApproveNote("");
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to approve leave request.",
       );
     } finally {
+      setApproveSubmitting(false);
       setActionId(null);
     }
   }
@@ -347,7 +351,7 @@ export default function Leave() {
                   "Days",
                   "Reason",
                   "Attachment",
-                  "Rejection Reason",
+                  "Review Note",
                   "Status",
                   "Actions",
                 ].map((heading) => (
@@ -428,9 +432,7 @@ export default function Leave() {
                       )}
                     </td>
                     <td className="px-5 py-3.5 text-slate-500 text-sm max-w-60 truncate">
-                      {request.status === "Rejected"
-                        ? request.reviewNote?.trim() || "—"
-                        : "—"}
+                      {request.reviewNote?.trim() || "—"}
                     </td>
                     <td className="px-5 py-3.5">
                       <Badge status={request.status} />
@@ -439,7 +441,7 @@ export default function Leave() {
                       {request.status === "Pending" ? (
                         <div className="flex items-center gap-2">
                           <button
-                            onClick={() => void handleApprove(request.id)}
+                            onClick={() => handleApproveClick(request)}
                             disabled={actionId === request.id}
                             className="w-8 h-8 rounded-full bg-teal-50 text-teal-600 border border-teal-200 hover:bg-teal-100 disabled:opacity-60 flex items-center justify-center"
                           >
@@ -523,6 +525,67 @@ export default function Leave() {
               className="flex-1 py-2.5 bg-red-500 hover:bg-red-600 text-white text-sm font-semibold rounded-lg disabled:opacity-60"
             >
               {rejectSubmitting ? "Rejecting..." : "Reject Request"}
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        isOpen={Boolean(approvingRequest)}
+        onClose={() => {
+          if (approveSubmitting) return;
+          setApprovingRequest(null);
+          setApproveNote("");
+        }}
+        title="Approve Leave Request"
+      >
+        <div className="space-y-4">
+          <div className="rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-xs text-teal-700">
+            This action will mark the request as approved.
+          </div>
+          <div>
+            <p className="text-sm text-slate-700 font-medium">
+              {approvingRequest?.employeeName}
+            </p>
+            <p className="text-xs text-slate-400 mt-0.5">
+              {approvingRequest?.type} • {approvingRequest?.startDate} - {approvingRequest?.endDate}
+            </p>
+          </div>
+          <div>
+            <label className="block text-slate-600 text-sm font-medium mb-1.5">
+              Review Note <span className="text-slate-400">(optional)</span>
+            </label>
+            <textarea
+              rows={4}
+              value={approveNote}
+              onChange={(event) => setApproveNote(event.target.value)}
+              placeholder="Add a note for the employee (optional)..."
+              className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 text-slate-800 text-sm rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-300 resize-none"
+              maxLength={500}
+            />
+            <p className="mt-1 text-[11px] text-slate-400">
+              {approveNote.length}/500
+            </p>
+          </div>
+          <div className="flex gap-3 pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                setApprovingRequest(null);
+                setApproveNote("");
+              }}
+              disabled={approveSubmitting}
+              className="flex-1 py-2.5 border border-slate-200 text-slate-600 text-sm font-medium rounded-lg hover:bg-slate-50 disabled:opacity-60"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleApproveConfirm()}
+              disabled={approveSubmitting}
+              className="flex-1 py-2.5 bg-teal-500 hover:bg-teal-600 text-white text-sm font-semibold rounded-lg disabled:opacity-60"
+            >
+              {approveSubmitting ? "Approving..." : "Approve Request"}
             </button>
           </div>
         </div>

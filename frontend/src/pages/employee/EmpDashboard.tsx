@@ -9,7 +9,13 @@ import {
 } from "lucide-react";
 import { PageWrapper, StatCard } from "../../components/ui";
 import { useAuth } from "../../context/useAuth";
-import { attendance, dashboard, employees, leave } from "../../lib/api";
+import {
+  attendance,
+  dashboard,
+  employees,
+  leave,
+  type LeaveRequestSummary,
+} from "../../lib/api";
 import {
   formatTimeFull,
   leaveStatusLabel,
@@ -74,6 +80,7 @@ export default function EmpDashboard() {
   const [recentLeaves, setRecentLeaves] = useState<
     { text: string; time: string }[]
   >([]);
+  const [myLeaves, setMyLeaves] = useState<LeaveRequestSummary[]>([]);
   const [activitySearch, setActivitySearch] = useState("");
   const [activityFilter, setActivityFilter] = useState<
     "All" | "Payroll" | "Leave"
@@ -128,6 +135,7 @@ export default function EmpDashboard() {
           time: new Date(l.createdAt).toLocaleDateString(),
         }));
       setRecentLeaves(rows);
+      setMyLeaves(leaves as LeaveRequestSummary[]);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load dashboard");
     } finally {
@@ -144,6 +152,18 @@ export default function EmpDashboard() {
   const clockTime = todayRecord?.clockIn
     ? formatTimeFull(todayRecord.clockIn)
     : null;
+  const approvedLeaveToday = useMemo(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return myLeaves.find((request) => {
+      if (request.status !== "APPROVED") return false;
+      const start = new Date(request.startDate);
+      const end = new Date(request.endDate);
+      start.setHours(0, 0, 0, 0);
+      end.setHours(0, 0, 0, 0);
+      return start <= today && today <= end;
+    });
+  }, [myLeaves]);
   const sessionDuration =
     todayRecord?.clockIn && todayRecord.clockOut
       ? formatSessionSeconds(todayRecord.clockIn, todayRecord.clockOut)
@@ -367,6 +387,13 @@ export default function EmpDashboard() {
                 ? "Clock Out"
                 : "Clock In"}
           </button>
+          {approvedLeaveToday && clockedIn && (
+            <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-3 text-xs text-amber-800">
+              You are currently on approved leave ({leaveTypeLabel(
+                approvedLeaveToday.type,
+              )}). Since you clocked in for an emergency, this session will be recorded as overtime and your leave quota will remain unchanged.
+            </div>
+          )}
         </div>
 
         <div className="lg:col-span-2 bg-white border border-slate-200 rounded-xl p-5 shadow-sm">

@@ -135,8 +135,8 @@ export default function OvertimeAdjustments() {
           ...row,
           employeeName,
           avatarText: avatarInitials(employeeName, employee?.avatar),
-          displayDate: attendanceDisplayDate({ date: row.date }),
-          isWeekend: isWeekend(row.date),
+          displayDate: attendanceDisplayDate({ date: row.date, clockIn: row.clockIn, clockOut: row.clockOut }),
+          isWeekend: isWeekend(row.clockIn ?? row.clockOut ?? row.date),
         };
       });
 

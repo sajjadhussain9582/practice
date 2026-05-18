@@ -46,13 +46,27 @@ export function formatWorkedFromClocks(
 
 export function formatShortDate(iso: string | Date | null | undefined): string {
   if (!iso) return '—';
-  const d = typeof iso === 'string' || typeof iso === 'number' ? new Date(iso) : iso;
+  let d: Date;
+  if (typeof iso === 'string') {
+    // Plain "YYYY-MM-DD" and Prisma @db.Date ("YYYY-MM-DDT00:00:00.000Z") must be treated
+    // as calendar dates, not UTC moments — strip the time and parse as local midnight.
+    const m = iso.match(/^(\d{4}-\d{2}-\d{2})(T00:00:00|$)/);
+    d = m ? new Date(`${m[1]}T00:00:00`) : new Date(iso);
+  } else {
+    d = iso;
+  }
   if (Number.isNaN(d.getTime())) return '—';
   return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 export function formatYmd(iso: string | Date): string {
-  const d = typeof iso === 'string' ? new Date(iso) : iso;
+  let d: Date;
+  if (typeof iso === 'string') {
+    const m = iso.match(/^(\d{4}-\d{2}-\d{2})(T00:00:00|$)/);
+    d = m ? new Date(`${m[1]}T00:00:00`) : new Date(iso);
+  } else {
+    d = iso;
+  }
   if (Number.isNaN(d.getTime())) return '';
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');

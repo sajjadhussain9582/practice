@@ -778,9 +778,12 @@ export const leave = {
       body: JSON.stringify(data),
     });
   },
-  approve: (id: string) =>
+  approve: (id: string, note?: string) =>
     request<LeaveRequestSummary>(`/api/leave/${id}/approve`, {
       method: "PATCH",
+      ...(note?.trim()
+        ? { body: JSON.stringify({ note: note.trim() }) }
+        : {}),
     }),
   reject: (id: string, note?: string) =>
     request<LeaveRequestSummary>(`/api/leave/${id}/reject`, {

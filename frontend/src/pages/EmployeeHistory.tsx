@@ -74,7 +74,9 @@ function fmt(iso: string | null | undefined): string {
 
 function fmtDate(iso: string | null | undefined): string {
   if (!iso) return "—";
-  return new Date(iso).toLocaleDateString("en-US", {
+  const m = iso.match(/^(\d{4}-\d{2}-\d{2})(T00:00:00|$)/);
+  const d = m ? new Date(`${m[1]}T00:00:00`) : new Date(iso);
+  return d.toLocaleDateString("en-US", {
     year: "numeric",
     month: "short",
     day: "numeric",
@@ -86,7 +88,8 @@ function fmtLeaveType(type: string): string {
 }
 
 function toDateKey(iso: string): string {
-  const d = new Date(iso);
+  const m = iso.match(/^(\d{4}-\d{2}-\d{2})(T00:00:00|$)/);
+  const d = m ? new Date(`${m[1]}T00:00:00`) : new Date(iso);
   const year = d.getFullYear();
   const month = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
@@ -297,7 +300,7 @@ export default function EmployeeHistory() {
   const filteredAttendance = attendance.filter((record) => {
     const matchSearch =
       query.length === 0 ||
-      fmtDate(record.date).toLowerCase().includes(query) ||
+      fmtDate(record.clockIn ?? record.clockOut ?? record.date).toLowerCase().includes(query) ||
       record.status.toLowerCase().includes(query) ||
       String(record.notes ?? "")
         .toLowerCase()
@@ -348,7 +351,7 @@ export default function EmployeeHistory() {
   const attendanceByDate = attendance.reduce<
     Record<string, (typeof attendance)[number]>
   >((acc, row) => {
-    acc[toDateKey(row.date)] = row;
+    acc[toDateKey(row.clockIn ?? row.clockOut ?? row.date)] = row;
     return acc;
   }, {});
 
@@ -854,7 +857,7 @@ export default function EmployeeHistory() {
                       className="border-b border-slate-100 hover:bg-slate-50"
                     >
                       <td className="px-4 py-3 text-sm text-slate-700">
-                        {fmtDate(r.date)}
+                        {fmtDate(r.clockIn ?? r.clockOut ?? r.date)}
                       </td>
                       <td className="px-4 py-3 text-sm text-slate-600">
                         {fmt(r.clockIn)}
