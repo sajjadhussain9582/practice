@@ -1,7 +1,8 @@
 type SupabaseStorageConfig = {
   baseUrl: string;
   serviceRoleKey: string;
-  bucket: string;
+  documentsBucket: string;
+  avatarsBucket: string;
 };
 
 type UploadFileInput = {
@@ -31,7 +32,8 @@ export class SupabaseStorageError extends Error {
 function getSupabaseStorageConfig(): SupabaseStorageConfig | null {
   const baseUrl = process.env.SUPABASE_URL?.replace(/\/$/, '').trim();
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
-  const bucket = process.env.SUPABASE_STORAGE_BUCKET?.trim() || 'TeamOps';
+  const documentsBucket = process.env.SUPABASE_STORAGE_DOCUMENTS_BUCKET?.trim() || 'documents';
+  const avatarsBucket = process.env.SUPABASE_STORAGE_AVATARS_BUCKET?.trim() || 'avatars';
 
   if (!baseUrl || !serviceRoleKey) {
     return null;
@@ -40,7 +42,8 @@ function getSupabaseStorageConfig(): SupabaseStorageConfig | null {
   return {
     baseUrl,
     serviceRoleKey,
-    bucket,
+    documentsBucket,
+    avatarsBucket,
   };
 }
 
@@ -111,8 +114,12 @@ export function buildStoragePath(parts: Array<string | undefined | null>): strin
   return normalizeObjectPath(parts.filter((part): part is string => Boolean(part && part.trim())).join('/'));
 }
 
-export function getStorageBucket(): string {
-  return getRequiredConfig().bucket;
+export function getDocumentsBucket(): string {
+  return getRequiredConfig().documentsBucket;
+}
+
+export function getAvatarsBucket(): string {
+  return getRequiredConfig().avatarsBucket;
 }
 
 export function getPublicObjectUrl(bucket: string, path: string): string {

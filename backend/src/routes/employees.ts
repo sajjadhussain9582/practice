@@ -7,12 +7,11 @@ import { authenticate } from "../middleware/authenticate";
 import { requireRole, requireOrgAccess } from "../middleware/roleGuard";
 import { createAuditLog } from "../lib/audit";
 import { upsertSupabaseAuthUser } from "../lib/supabaseAdmin";
-import { sendTemplate } from "../services/notifications";
 import { uploadSingleFile } from "../middleware/upload";
 import {
   buildStoragePath,
   deleteStorageObject,
-  getStorageBucket,
+  getAvatarsBucket,
   parseStoragePathFromPublicUrl,
   replaceStorageObject,
   sanitizeObjectName,
@@ -21,12 +20,6 @@ import {
 
 const router = Router();
 router.use(authenticate, requireOrgAccess);
-
-const employeeInclude = {
-  shiftPolicy: true,
-  department: true,
-  jobRole: true,
-} as const;
 
 function buildInitials(name: string): string {
   return name
@@ -44,8 +37,9 @@ function buildAvatarObjectPath(
   fileName: string,
 ): string {
   return buildStoragePath([
+    "orgs",
     orgId,
-    `${toCamelCaseSegment(employeeName)}-${employeeId.slice(0, 8)}`,
+    toCamelCaseSegment(employeeName),
     "avatar",
     employeeId,
     `${Date.now()}-${sanitizeObjectName(fileName)}`,
@@ -58,7 +52,7 @@ function getExistingAvatarPath(employee: {
 }): string | null {
   return (
     employee.avatarPath ??
-    parseStoragePathFromPublicUrl(getStorageBucket(), employee.avatarUrl)
+    parseStoragePathFromPublicUrl(getAvatarsBucket(), employee.avatarUrl)
   );
 }
 
@@ -74,25 +68,25 @@ function resolveAvatarType(fileName: string, mimeType?: string): string {
 
 // ─── List employees ───────────────────────────────────────────────────────────
 router.get("/", requireRole("HR_ADMIN"), async (req, res) => {
-  const { departmentId, status, search } = req.query as Record<string, string>;
+  const { department, status, search } = req.query as Record<string, string>;
 
   const employees = await prisma.employee.findMany({
     where: {
       orgId: req.user.orgId!,
-      ...(departmentId ? { departmentId } : {}),
+      ...(department ? { department } : {}),
       ...(status ? { status: status as any } : {}),
       ...(search
         ? {
             OR: [
               { name: { contains: search, mode: "insensitive" } },
               { email: { contains: search, mode: "insensitive" } },
-              { department: { name: { contains: search, mode: "insensitive" } } },
-              { jobRole: { name: { contains: search, mode: "insensitive" } } },
+              { role: { contains: search, mode: "insensitive" } },
+              { department: { contains: search, mode: "insensitive" } },
             ],
           }
         : {}),
     },
-    include: employeeInclude,
+    include: { shiftPolicy: true },
     orderBy: { createdAt: "desc" },
   });
 
@@ -104,6 +98,7 @@ router.get("/:id", requireRole("HR_ADMIN", "EMPLOYEE"), async (req, res) => {
   const id =
     typeof req.params.id === "string" ? req.params.id : req.params.id[0];
 
+  // Employees can only view their own profile
   if (req.user.role === "EMPLOYEE" && req.user.employeeId !== id) {
     res.status(403).json({ error: "Forbidden" });
     return;
@@ -111,7 +106,7 @@ router.get("/:id", requireRole("HR_ADMIN", "EMPLOYEE"), async (req, res) => {
 
   const employee = await prisma.employee.findFirst({
     where: { id, orgId: req.user.orgId! },
-    include: { leaveBalance: true, ...employeeInclude },
+    include: { leaveBalance: true, shiftPolicy: true },
   });
 
   if (!employee) {
@@ -128,10 +123,10 @@ router.post("/", requireRole("HR_ADMIN"), async (req, res) => {
     name: z.string().min(2),
     email: z.string().email(),
     phone: z.string().optional(),
-    departmentId: z.string().cuid().optional(),
-    jobRoleId: z.string().cuid().optional(),
+    department: z.string(),
+    role: z.string(),
     location: z.string().optional(),
-    salary: z.number().positive().optional(),
+    salary: z.number().positive(),
     joinDate: z.string().optional(),
     managerId: z.string().optional(),
     createLogin: z.boolean().optional().default(false),
@@ -153,12 +148,10 @@ router.post("/", requireRole("HR_ADMIN"), async (req, res) => {
     employee = await prisma.employee.create({
       data: {
         ...empData,
-        salary: empData.salary ?? 0,
         orgId: req.user.orgId!,
         avatar: buildInitials(empData.name),
         joinDate: empData.joinDate ? new Date(empData.joinDate) : new Date(),
       },
-      include: employeeInclude,
     });
   } catch (e: any) {
     if (
@@ -166,27 +159,33 @@ router.post("/", requireRole("HR_ADMIN"), async (req, res) => {
       Array.isArray(e.meta?.target) &&
       e.meta.target.includes("deviceUserId")
     ) {
-      res.status(409).json({
-        error: "That device UID is already paired to another employee.",
-      });
+      res
+        .status(409)
+        .json({
+          error: "That device UID is already paired to another employee.",
+        });
       return;
     }
     throw e;
   }
 
+  // Create leave balance for the new employee
   await prisma.leaveBalance.create({
     data: { orgId: req.user.orgId!, employeeId: employee.id },
   });
 
+  // Optionally create a login account for the employee
   if (createLogin && tempPassword) {
     const normalizedEmail = empData.email.toLowerCase().trim();
     const existingUser = await prisma.user.findUnique({
       where: { email: normalizedEmail },
     });
     if (existingUser && existingUser.role !== "EMPLOYEE") {
-      res.status(409).json({
-        error: "A user with this email already exists under a different role",
-      });
+      res
+        .status(409)
+        .json({
+          error: "A user with this email already exists under a different role",
+        });
       return;
     }
 
@@ -225,28 +224,6 @@ router.post("/", requireRole("HR_ADMIN"), async (req, res) => {
         },
       });
     }
-
-    const frontendUrl =
-      process.env.FRONTEND_URL?.trim().replace(/\/$/, "") ||
-      "http://localhost:5173";
-    const loginUrl = `${frontendUrl}/login`;
-
-    const mailResult = await sendTemplate(
-      "employee-credentials",
-      {
-        employeeName: empData.name,
-        email: normalizedEmail,
-        tempPassword,
-        loginUrl,
-      },
-      { email: normalizedEmail, name: empData.name },
-    );
-
-    if (!mailResult.success) {
-      console.warn(
-        `[employees] employee created but credentials email failed for ${normalizedEmail}: ${mailResult.error ?? "unknown error"}`,
-      );
-    }
   }
 
   await createAuditLog({
@@ -254,9 +231,7 @@ router.post("/", requireRole("HR_ADMIN"), async (req, res) => {
     action: "Employee onboarded",
     entity: employee.name,
     entityId: employee.id,
-    details: employee.department
-      ? `Added to ${employee.department.name} department`
-      : undefined,
+    details: `Added to ${employee.department} department`,
     performedBy: req.user.email,
     ipAddress: req.ip,
   });
@@ -292,7 +267,7 @@ router.post(
       return;
     }
 
-    const avatarBucket = getStorageBucket();
+    const avatarBucket = getAvatarsBucket();
     const uploaded = await replaceStorageObject({
       bucket: avatarBucket,
       previousPath: getExistingAvatarPath(employee),
@@ -315,7 +290,6 @@ router.post(
           avatarUrl: uploaded.publicUrl,
           avatarPath: uploaded.path,
         },
-        include: employeeInclude,
       });
     } catch (error) {
       await deleteStorageObject(avatarBucket, uploaded.path).catch(
@@ -349,7 +323,6 @@ router.get(
 
       const employee = await prisma.employee.findFirst({
         where: { id: employeeId, orgId: req.user.orgId! },
-        include: { department: true, jobRole: true },
       });
 
       if (!employee) {
@@ -357,15 +330,12 @@ router.get(
         return;
       }
 
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const db = prisma as any;
-
-      const [attendance, leave, payroll, leaveBalance, policyBalancesRaw] = await Promise.all([
+      const [attendance, leave, payroll, leaveBalance] = await Promise.all([
         prisma.attendanceRecord.findMany({
           where: { orgId: req.user.orgId!, employeeId },
           orderBy: { date: "desc" },
         }),
-        db.leaveRequest.findMany({
+        prisma.leaveRequest.findMany({
           where: { orgId: req.user.orgId!, employeeId },
           orderBy: { createdAt: "desc" },
         }),
@@ -374,42 +344,22 @@ router.get(
           orderBy: { createdAt: "desc" },
         }),
         prisma.leaveBalance.findUnique({ where: { employeeId } }),
-        db.employeeLeaveBalance.findMany({
-          where: { employeeId, orgId: req.user.orgId! },
-          include: { policy: { select: { id: true, name: true } } },
-          orderBy: { policy: { sortOrder: "asc" } },
-        }),
       ]);
-
-      const policyLeaveBalances = (policyBalancesRaw as Array<{
-        policyId: string;
-        policy: { id: string; name: string };
-        used: number;
-        total: number;
-      }>).map((b) => ({
-        policyId: b.policyId,
-        name: b.policy.name,
-        used: b.used,
-        total: b.total,
-        remaining: b.total - b.used,
-      }));
 
       res.json({
         employee: {
           id: employee.id,
           name: employee.name,
           email: employee.email,
-          department: employee.department?.name ?? null,
-          role: employee.jobRole?.name ?? null,
+          department: employee.department,
+          role: employee.role,
           status: employee.status,
           joinDate: employee.joinDate,
-          avatarUrl: employee.avatarUrl ?? null,
         },
         attendance,
         leave,
         payroll,
         leaveBalance,
-        policyLeaveBalances,
       });
     } catch (err) {
       console.error("[Employee history]", err);
@@ -423,8 +373,8 @@ router.patch("/:id", requireRole("HR_ADMIN"), async (req, res) => {
   const schema = z.object({
     name: z.string().min(2).optional(),
     phone: z.string().optional(),
-    departmentId: z.string().cuid().nullable().optional(),
-    jobRoleId: z.string().cuid().nullable().optional(),
+    department: z.string().optional(),
+    role: z.string().optional(),
     location: z.string().optional(),
     salary: z.number().positive().optional(),
     status: z.enum(["ACTIVE", "INACTIVE", "ON_LEAVE"]).optional(),
@@ -458,7 +408,6 @@ router.patch("/:id", requireRole("HR_ADMIN"), async (req, res) => {
     updated = await prisma.employee.update({
       where: { id: employeeId },
       data: employeeFields,
-      include: employeeInclude,
     });
   } catch (e: any) {
     if (
@@ -466,14 +415,17 @@ router.patch("/:id", requireRole("HR_ADMIN"), async (req, res) => {
       Array.isArray(e.meta?.target) &&
       e.meta.target.includes("deviceUserId")
     ) {
-      res.status(409).json({
-        error: "That device UID is already paired to another employee.",
-      });
+      res
+        .status(409)
+        .json({
+          error: "That device UID is already paired to another employee.",
+        });
       return;
     }
     throw e;
   }
 
+  // Optional: rotate the employee's login password.
   if (password) {
     const normalizedEmail = existing.email.toLowerCase().trim();
     const passwordHash = await argon2.hash(password);
@@ -512,20 +464,15 @@ router.patch("/:id", requireRole("HR_ADMIN"), async (req, res) => {
   if (parsed.data.salary && parsed.data.salary !== existing.salary) {
     changes.push(`Salary: $${existing.salary} → $${parsed.data.salary}`);
   }
-  if (
-    parsed.data.jobRoleId !== undefined &&
-    parsed.data.jobRoleId !== existing.jobRoleId
-  ) {
-    changes.push(
-      `Job Role: ${existing.jobRoleId ?? "∅"} → ${parsed.data.jobRoleId ?? "∅"}`,
-    );
+  if (parsed.data.role && parsed.data.role !== existing.role) {
+    changes.push(`Role: ${existing.role} → ${parsed.data.role}`);
   }
   if (
-    parsed.data.departmentId !== undefined &&
-    parsed.data.departmentId !== existing.departmentId
+    parsed.data.department &&
+    parsed.data.department !== existing.department
   ) {
     changes.push(
-      `Department: ${existing.departmentId ?? "∅"} → ${parsed.data.departmentId ?? "∅"}`,
+      `Department: ${existing.department} → ${parsed.data.department}`,
     );
   }
   if (
@@ -565,6 +512,7 @@ router.delete("/:id", requireRole("HR_ADMIN"), async (req, res) => {
     return;
   }
 
+  // Deactivate the associated user account instead of deleting
   await prisma.user.updateMany({
     where: { employeeId },
     data: { isActive: false },
