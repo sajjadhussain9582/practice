@@ -308,6 +308,24 @@ router.post(
 
 // ─── Approve leave request ────────────────────────────────────────────────────
 router.patch("/:id/approve", requireRole("HR_ADMIN"), async (req, res) => {
+  const approveSchema = z.object({
+    note: z
+      .preprocess(
+        (value) => (typeof value === "string" ? value.trim() : value),
+        z.string().max(500).optional(),
+      )
+      .optional(),
+  });
+
+  const parsed = approveSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.flatten() });
+    return;
+  }
+
+  const note =
+    parsed.data.note && parsed.data.note.length > 0 ? parsed.data.note : null;
+
   const requestId =
     typeof req.params.id === "string" ? req.params.id : req.params.id[0];
 
@@ -328,7 +346,11 @@ router.patch("/:id/approve", requireRole("HR_ADMIN"), async (req, res) => {
 
   const updated = await db.leaveRequest.update({
     where: { id: requestId },
-    data: { status: "APPROVED", reviewedBy: req.user.email },
+    data: {
+      status: "APPROVED",
+      reviewedBy: req.user.email,
+      reviewNote: note,
+    },
   });
 
   await createAuditLog({
@@ -336,7 +358,7 @@ router.patch("/:id/approve", requireRole("HR_ADMIN"), async (req, res) => {
     action: "Leave approved",
     entity: request.employee.name,
     entityId: request.id,
-    details: `${(request.type as string).replace(/_/g, " ")} — ${request.days} day(s)${request.isUnpaid ? " (UNPAID)" : ""}`,
+    details: `${(request.type as string).replace(/_/g, " ")} — ${request.days} day(s)${request.isUnpaid ? " (UNPAID)" : ""}${note ? ` | ${note}` : ""}`,
     performedBy: req.user.email,
     ipAddress: req.ip,
   });
