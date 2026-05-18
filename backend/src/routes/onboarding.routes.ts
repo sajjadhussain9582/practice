@@ -5,7 +5,7 @@ import type { z } from 'zod';
 import { createAuditLog } from '../lib/audit';
 import {
   buildStoragePath,
-  getStorageBucket,
+  getDocumentsBucket,
   sanitizeObjectName,
   uploadStorageObject,
 } from '../lib/supabaseStorage';
@@ -73,7 +73,7 @@ router.post(
         `${timestamp}-${safeFileName}`,
       ]);
       const fileType = resolveDocType(req.file.originalname, req.file.mimetype);
-      const bucket = getStorageBucket();
+      const bucket = getDocumentsBucket();
 
       const uploaded = await uploadStorageObject({
         bucket,

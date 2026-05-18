@@ -8,7 +8,7 @@ import { consumeLeave, reverseLeave } from "../services/LeaveEngine";
 import { uploadSingleFile } from "../middleware/upload";
 import {
   uploadStorageObject,
-  getStorageBucket,
+  getDocumentsBucket,
   sanitizeObjectName,
   buildStoragePath,
 } from "../lib/supabaseStorage";
@@ -56,16 +56,23 @@ router.get("/balance/my", requireRole("EMPLOYEE"), async (req, res) => {
     const employeeId = req.user.employeeId!;
 
     const allPolicies: Array<{
-      id: string; name: string; totalDays: number; isCasualFallback: boolean; sortOrder: number;
+      id: string;
+      name: string;
+      totalDays: number;
+      isCasualFallback: boolean;
+      sortOrder: number;
     }> = await db.orgLeavePolicy.findMany({
       where: { orgId },
       orderBy: { sortOrder: "asc" },
     });
 
-    const employeeBalances: Array<{ policyId: string; used: number; total: number }> =
-      await db.employeeLeaveBalance.findMany({
-        where: { orgId, employeeId },
-      });
+    const employeeBalances: Array<{
+      policyId: string;
+      used: number;
+      total: number;
+    }> = await db.employeeLeaveBalance.findMany({
+      where: { orgId, employeeId },
+    });
 
     const balanceByPolicyId = new Map(
       employeeBalances.map((b) => [b.policyId, b]),
@@ -92,15 +99,25 @@ router.get("/balance/my", requireRole("EMPLOYEE"), async (req, res) => {
       const b = balanceByPolicyId.get(p.id);
       const total = b ? b.total : p.totalDays;
       const used = b ? b.used : 0;
-      return { policyId: p.id, name: p.name, total, used, remaining: total - used };
+      return {
+        policyId: p.id,
+        name: p.name,
+        total,
+        used,
+        remaining: total - used,
+      };
     });
 
-    const totalPool = pooled.reduce((sum, p) => sum + Math.max(0, p.remaining), 0);
+    const totalPool = pooled.reduce(
+      (sum, p) => sum + Math.max(0, p.remaining),
+      0,
+    );
 
-    const unpaidRequests: Array<{ days: number }> = await db.leaveRequest.findMany({
-      where: { orgId, employeeId, isUnpaid: true, status: "APPROVED" },
-      select: { days: true },
-    });
+    const unpaidRequests: Array<{ days: number }> =
+      await db.leaveRequest.findMany({
+        where: { orgId, employeeId, isUnpaid: true, status: "APPROVED" },
+        select: { days: true },
+      });
     const unpaidDays = unpaidRequests.reduce((sum, r) => sum + r.days, 0);
 
     res.json({ pooled, totalPool, separate, unpaidDays });
@@ -124,155 +141,170 @@ router.get("/balances", requireRole("HR_ADMIN"), async (req, res) => {
 });
 
 // ─── Submit leave request ─────────────────────────────────────────────────────
-router.post("/", requireRole("EMPLOYEE", "HR_ADMIN"), uploadSingleFile({ fieldName: "file" }), async (req, res) => {
-  const schema = z.object({
-    type: z
-      .enum(["ANNUAL_LEAVE", "SICK_LEAVE", "PERSONAL_LEAVE", "MATERNITY_PATERNITY"])
-      .optional(),
-    policyId: z.string().optional(),
-    startDate: z.string(),
-    endDate: z.string(),
-    reason: z.string().optional(),
-    employeeId: z.string().optional(),
-  });
-
-  const parsed = schema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.flatten() });
-    return;
-  }
-
-  if (!parsed.data.type && !parsed.data.policyId) {
-    res.status(400).json({ error: "Either type or policyId is required" });
-    return;
-  }
-
-  const employeeId =
-    req.user.role === "EMPLOYEE"
-      ? req.user.employeeId!
-      : parsed.data.employeeId!;
-
-  if (!employeeId) {
-    res.status(400).json({ error: "employeeId is required" });
-    return;
-  }
-
-  const start = new Date(parsed.data.startDate);
-  const end = new Date(parsed.data.endDate);
-  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
-    res.status(400).json({ error: "Invalid startDate or endDate" });
-    return;
-  }
-
-  if (end < start) {
-    res.status(400).json({ error: "endDate cannot be before startDate" });
-    return;
-  }
-
-  const overlapping = await prisma.leaveRequest.findFirst({
-    where: {
-      orgId: req.user.orgId!,
-      employeeId,
-      status: { in: ["PENDING", "APPROVED"] },
-      startDate: { lte: end },
-      endDate: { gte: start },
-    },
-    select: { id: true },
-  });
-
-  if (overlapping) {
-    res.status(409).json({
-      error: "You already have a pending or approved leave request for the selected date range.",
+router.post(
+  "/",
+  requireRole("EMPLOYEE", "HR_ADMIN"),
+  uploadSingleFile({ fieldName: "file" }),
+  async (req, res) => {
+    const schema = z.object({
+      type: z
+        .enum([
+          "ANNUAL_LEAVE",
+          "SICK_LEAVE",
+          "PERSONAL_LEAVE",
+          "MATERNITY_PATERNITY",
+        ])
+        .optional(),
+      policyId: z.string().optional(),
+      startDate: z.string(),
+      endDate: z.string(),
+      reason: z.string().optional(),
+      employeeId: z.string().optional(),
     });
-    return;
-  }
 
-  const days = Math.max(
-    1,
-    Math.round((end.getTime() - start.getTime()) / 86400000) + 1,
-  );
-
-  // Use policyId-based consumption if provided; fall back to legacy type-based flow
-  let isUnpaid = false;
-  let warnings: string[] = [];
-
-  if (parsed.data.policyId) {
-    try {
-      const result = await consumeLeave({
-        orgId: req.user.orgId!,
-        employeeId,
-        policyId: parsed.data.policyId,
-        days,
-        performedBy: req.user.email,
-      });
-      isUnpaid = result.isUnpaid;
-      warnings = result.warnings;
-    } catch (err: any) {
-      res.status(422).json({ error: err?.message ?? "Failed to process leave balance" });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.flatten() });
       return;
     }
-  }
 
-  const request = await db.leaveRequest.create({
-    data: {
-      orgId: req.user.orgId!,
-      employeeId,
-      type: parsed.data.type ?? "ANNUAL_LEAVE",
-      policyId: parsed.data.policyId ?? null,
-      startDate: start,
-      endDate: end,
-      days,
-      reason: parsed.data.reason,
-      status: "PENDING",
-      isUnpaid,
-    },
-    include: {
-      employee: { select: { name: true } },
-    },
-  });
-
-  let attachmentUrl: string | null = null;
-  let attachmentPath: string | null = null;
-
-  if (req.file) {
-    try {
-      const ts = Date.now();
-      const safeName = sanitizeObjectName(req.file.originalname);
-      const storagePath = buildStoragePath([
-        req.user.orgId!,
-        employeeId,
-        "leave",
-        request.id,
-        `${ts}-${safeName}`,
-      ]);
-      const uploaded = await uploadStorageObject({
-        bucket: getStorageBucket(),
-        path: storagePath,
-        body: req.file.buffer,
-        contentType: req.file.mimetype,
-      });
-      attachmentUrl = uploaded.publicUrl;
-      attachmentPath = uploaded.path;
-      await db.leaveRequest.update({
-        where: { id: request.id },
-        data: { attachmentUrl, attachmentPath },
-      });
-    } catch (uploadErr) {
-      console.error("Leave attachment upload failed:", uploadErr);
+    if (!parsed.data.type && !parsed.data.policyId) {
+      res.status(400).json({ error: "Either type or policyId is required" });
+      return;
     }
-  }
 
-  await createAuditLog({
-    orgId: req.user.orgId!,
-    action: "Leave requested",
-    entity: request.employee.name,
-    entityId: request.id,
-    details: `${(parsed.data.type ?? "policy-based").replace(/_/g, " ")} — ${days} day(s)${isUnpaid ? " (UNPAID)" : ""}`,
-    performedBy: req.user.email,
-  });
+    const employeeId =
+      req.user.role === "EMPLOYEE"
+        ? req.user.employeeId!
+        : parsed.data.employeeId!;
 
-  res.status(201).json({ ...request, attachmentUrl, attachmentPath, warnings });
-});
+    if (!employeeId) {
+      res.status(400).json({ error: "employeeId is required" });
+      return;
+    }
+
+    const start = new Date(parsed.data.startDate);
+    const end = new Date(parsed.data.endDate);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+      res.status(400).json({ error: "Invalid startDate or endDate" });
+      return;
+    }
+
+    if (end < start) {
+      res.status(400).json({ error: "endDate cannot be before startDate" });
+      return;
+    }
+
+    const overlapping = await prisma.leaveRequest.findFirst({
+      where: {
+        orgId: req.user.orgId!,
+        employeeId,
+        status: { in: ["PENDING", "APPROVED"] },
+        startDate: { lte: end },
+        endDate: { gte: start },
+      },
+      select: { id: true },
+    });
+
+    if (overlapping) {
+      res.status(409).json({
+        error:
+          "You already have a pending or approved leave request for the selected date range.",
+      });
+      return;
+    }
+
+    const days = Math.max(
+      1,
+      Math.round((end.getTime() - start.getTime()) / 86400000) + 1,
+    );
+
+    // Use policyId-based consumption if provided; fall back to legacy type-based flow
+    let isUnpaid = false;
+    let warnings: string[] = [];
+
+    if (parsed.data.policyId) {
+      try {
+        const result = await consumeLeave({
+          orgId: req.user.orgId!,
+          employeeId,
+          policyId: parsed.data.policyId,
+          days,
+          performedBy: req.user.email,
+        });
+        isUnpaid = result.isUnpaid;
+        warnings = result.warnings;
+      } catch (err: any) {
+        res
+          .status(422)
+          .json({ error: err?.message ?? "Failed to process leave balance" });
+        return;
+      }
+    }
+
+    const request = await db.leaveRequest.create({
+      data: {
+        orgId: req.user.orgId!,
+        employeeId,
+        type: parsed.data.type ?? "ANNUAL_LEAVE",
+        policyId: parsed.data.policyId ?? null,
+        startDate: start,
+        endDate: end,
+        days,
+        reason: parsed.data.reason,
+        status: "PENDING",
+        isUnpaid,
+      },
+      include: {
+        employee: { select: { name: true } },
+      },
+    });
+
+    let attachmentUrl: string | null = null;
+    let attachmentPath: string | null = null;
+
+    if (req.file) {
+      try {
+        const ts = Date.now();
+        const safeName = sanitizeObjectName(req.file.originalname);
+        const storagePath = buildStoragePath([
+          req.user.orgId!,
+          employeeId,
+          "leave",
+          request.id,
+          `${ts}-${safeName}`,
+        ]);
+        const uploaded = await uploadStorageObject({
+          bucket: getDocumentsBucket(),
+          path: storagePath,
+          body: req.file.buffer,
+          contentType: req.file.mimetype,
+        });
+        attachmentUrl = uploaded.publicUrl;
+        attachmentPath = uploaded.path;
+        await db.leaveRequest.update({
+          where: { id: request.id },
+          data: { attachmentUrl, attachmentPath },
+        });
+      } catch (uploadErr) {
+        console.error("Leave attachment upload failed:", uploadErr);
+      }
+    }
+
+    await createAuditLog({
+      orgId: req.user.orgId!,
+      action: "Leave requested",
+      entity: request.employee.name,
+      entityId: request.id,
+      details: `${(parsed.data.type ?? "policy-based").replace(/_/g, " ")} — ${days} day(s)${isUnpaid ? " (UNPAID)" : ""}`,
+      performedBy: req.user.email,
+    });
+
+    res
+      .status(201)
+      .json({ ...request, attachmentUrl, attachmentPath, warnings });
+  },
+);
 
 // ─── Approve leave request ────────────────────────────────────────────────────
 router.patch("/:id/approve", requireRole("HR_ADMIN"), async (req, res) => {

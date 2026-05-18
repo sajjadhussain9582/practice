@@ -1,6 +1,9 @@
-import prisma from '../lib/prisma';
-import { yearToDate } from '../lib/dateUtils';
-import { deleteStorageObject, getStorageBucket } from '../lib/supabaseStorage';
+import prisma from "../lib/prisma";
+import { yearToDate } from "../lib/dateUtils";
+import {
+  deleteStorageObject,
+  getDocumentsBucket,
+} from "../lib/supabaseStorage";
 
 type FileData = {
   name: string;
@@ -31,21 +34,28 @@ export async function uploadOnboardingDoc(
   });
 }
 
-export async function deleteOnboardingDoc(docId: string, requesterId: string): Promise<void> {
-  const doc = await prisma.onboardingDocument.findUnique({ where: { id: docId } });
+export async function deleteOnboardingDoc(
+  docId: string,
+  requesterId: string,
+): Promise<void> {
+  const doc = await prisma.onboardingDocument.findUnique({
+    where: { id: docId },
+  });
   if (!doc) {
-    const err = new Error('Document not found') as Error & { status: number };
+    const err = new Error("Document not found") as Error & { status: number };
     err.status = 404;
     throw err;
   }
   if (doc.uploadedBy !== requesterId) {
-    const err = new Error('You are not allowed to delete this document') as Error & { status: number };
+    const err = new Error(
+      "You are not allowed to delete this document",
+    ) as Error & { status: number };
     err.status = 403;
     throw err;
   }
 
   if (doc.filePath) {
-    await deleteStorageObject(getStorageBucket(), doc.filePath);
+    await deleteStorageObject(getDocumentsBucket(), doc.filePath);
   }
 
   await prisma.onboardingDocument.delete({ where: { id: docId } });
@@ -68,7 +78,7 @@ type EmploymentInput = {
   duration?: string;
 };
 
-const IMAGE_TYPES = ['JPG', 'JPEG', 'PNG', 'GIF', 'WEBP'];
+const IMAGE_TYPES = ["JPG", "JPEG", "PNG", "GIF", "WEBP"];
 
 export async function submitOnboarding(
   employeeId: string,
@@ -115,10 +125,10 @@ export async function submitOnboarding(
     let profilePhoto = await tx.onboardingDocument.findFirst({
       where: {
         employeeId,
-        name: { contains: 'Profile Photo', mode: 'insensitive' },
+        name: { contains: "Profile Photo", mode: "insensitive" },
       },
       select: { fileUrl: true, filePath: true },
-      orderBy: { createdAt: 'asc' },
+      orderBy: { createdAt: "asc" },
     });
 
     if (!profilePhoto) {
@@ -128,7 +138,7 @@ export async function submitOnboarding(
           type: { in: IMAGE_TYPES },
         },
         select: { fileUrl: true, filePath: true },
-        orderBy: { createdAt: 'asc' },
+        orderBy: { createdAt: "asc" },
       });
     }
 
@@ -139,7 +149,10 @@ export async function submitOnboarding(
         ...(phone ? { phone } : {}),
         ...(location ? { location } : {}),
         ...(profilePhoto?.fileUrl
-          ? { avatarUrl: profilePhoto.fileUrl, avatarPath: profilePhoto.filePath ?? undefined }
+          ? {
+              avatarUrl: profilePhoto.fileUrl,
+              avatarPath: profilePhoto.filePath ?? undefined,
+            }
           : {}),
       },
     });
@@ -152,16 +165,20 @@ export async function repairEmployeeAvatar(
 ): Promise<string | null> {
   // Find the correct profile photo — name match first, then any image
   let profileDoc = await prisma.onboardingDocument.findFirst({
-    where: { employeeId, orgId, name: { contains: 'Profile Photo', mode: 'insensitive' } },
+    where: {
+      employeeId,
+      orgId,
+      name: { contains: "Profile Photo", mode: "insensitive" },
+    },
     select: { fileUrl: true, filePath: true },
-    orderBy: { createdAt: 'asc' },
+    orderBy: { createdAt: "asc" },
   });
 
   if (!profileDoc) {
     profileDoc = await prisma.onboardingDocument.findFirst({
       where: { employeeId, orgId, type: { in: IMAGE_TYPES } },
       select: { fileUrl: true, filePath: true },
-      orderBy: { createdAt: 'asc' },
+      orderBy: { createdAt: "asc" },
     });
   }
 
@@ -199,7 +216,7 @@ export async function cleanupOrphanDocs(): Promise<number> {
 
   if (orphans.length === 0) return 0;
 
-  const bucket = getStorageBucket();
+  const bucket = getDocumentsBucket();
   await Promise.all(
     orphans
       .filter((d): d is typeof d & { filePath: string } => d.filePath !== null)
