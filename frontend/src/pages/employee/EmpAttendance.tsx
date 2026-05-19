@@ -195,6 +195,8 @@ function TabButton({
   );
 }
 
+const CARDS_PER_PAGE = 12;
+
 export default function EmpAttendance() {
   const { user, isAuthenticated } = useAuth();
   const [history, setHistory] = useState<AttendanceRow[]>([]);
@@ -216,6 +218,7 @@ export default function EmpAttendance() {
   const [historyView, setHistoryView] = useState<ViewTab>("monthly");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
+  const [cardPage, setCardPage] = useState(1);
 
   const employeeId = user?.employeeId ?? "";
 
@@ -429,6 +432,14 @@ export default function EmpAttendance() {
       return { dateKey, record, netHours, progress };
     });
   }, [historyByDate, effectiveFrom, effectiveTo, isInvalidRange]);
+
+  const pageCount = Math.ceil(dayRows.length / CARDS_PER_PAGE);
+  const visibleDayRows = useMemo(
+    () => dayRows.slice((cardPage - 1) * CARDS_PER_PAGE, cardPage * CARDS_PER_PAGE),
+    [dayRows, cardPage],
+  );
+
+  useEffect(() => { setCardPage(1); }, [fromDate, toDate, historyView]);
 
   const present = history.filter((r) => r.status === "PRESENT").length;
   const late = history.filter((r) => r.status === "LATE").length;
@@ -749,8 +760,9 @@ export default function EmpAttendance() {
                 No attendance records found for the selected range.
               </div>
             ) : (
+              <>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {dayRows.map(({ dateKey, record, progress }) => (
+                {visibleDayRows.map(({ dateKey, record, progress }) => (
                   <div
                     key={dateKey}
                     className="border border-slate-200 rounded-lg p-4"
@@ -796,9 +808,11 @@ export default function EmpAttendance() {
                       <div className="flex items-center justify-between border-t border-slate-100 pt-2 font-semibold">
                         <span className="text-slate-700">Net Hours</span>
                         <span className="text-slate-800">
-                          {record?.hours != null
-                            ? formatDurationHMS(record.hours)
-                            : "—"}
+                          {record?.clockIn && record?.clockOut
+                            ? formatDurationHMS((new Date(record.clockOut).getTime() - new Date(record.clockIn).getTime()) / 3600000)
+                            : record?.hours != null
+                              ? formatDurationHMS(record.hours)
+                              : "—"}
                         </span>
                       </div>
                       <div className="flex items-center justify-between">
@@ -813,6 +827,30 @@ export default function EmpAttendance() {
                   </div>
                 ))}
               </div>
+              {pageCount > 1 && (
+                <div className="flex items-center justify-center gap-3 pt-4">
+                  <button
+                    type="button"
+                    onClick={() => setCardPage((p) => p - 1)}
+                    disabled={cardPage === 1}
+                    className="px-3 py-1.5 text-sm rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    Previous
+                  </button>
+                  <span className="text-sm text-slate-500">
+                    Page {cardPage} of {pageCount}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setCardPage((p) => p + 1)}
+                    disabled={cardPage === pageCount}
+                    className="px-3 py-1.5 text-sm rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    Next
+                  </button>
+                </div>
+              )}
+              </>
             )}
           </div>
         )}

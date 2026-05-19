@@ -19,7 +19,7 @@ import {
 import { Badge, Modal, PageWrapper } from "../components/ui";
 import { useAuth } from "../context/useAuth";
 import { useToast } from "../components/Toast";
-import { docCategoryLabel } from "../lib/employeeAdapters";
+import { docCategoryLabel, formatDurationHMS } from "../lib/employeeAdapters";
 import { downloadFromUrl } from "../lib/download";
 
 type Tab = "monthly" | "attendance" | "leave" | "payroll" | "documents";
@@ -169,6 +169,8 @@ function TabButton({
   );
 }
 
+const CARDS_PER_PAGE = 12;
+
 export default function EmployeeHistory() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -186,6 +188,7 @@ export default function EmployeeHistory() {
   const [statusFilter, setStatusFilter] = useState("All Statuses");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
+  const [cardPage, setCardPage] = useState(1);
   const [docSaving, setDocSaving] = useState(false);
   const [savingOtId, setSavingOtId] = useState<string | null>(null);
   const [showUploadDoc, setShowUploadDoc] = useState(false);
@@ -268,6 +271,8 @@ export default function EmployeeHistory() {
   useEffect(() => {
     setStatusFilter("All Statuses");
   }, [tab]);
+
+  useEffect(() => { setCardPage(1); }, [fromDate, toDate, tab]);
 
   if (loading) {
     return (
@@ -381,6 +386,9 @@ export default function EmployeeHistory() {
             progress,
           };
         });
+
+  const pageCount = Math.ceil(dayRows.length / CARDS_PER_PAGE);
+  const visibleDayRows = dayRows.slice((cardPage - 1) * CARDS_PER_PAGE, cardPage * CARDS_PER_PAGE);
 
   const currentStatusOptions =
     tab === "attendance"
@@ -740,8 +748,9 @@ export default function EmployeeHistory() {
               No attendance records found for the selected date range.
             </div>
           ) : (
+            <>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {dayRows.map(({ dateKey, record, progress }) => (
+              {visibleDayRows.map(({ dateKey, record, progress }) => (
                 <div
                   key={dateKey}
                   className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm"
@@ -789,7 +798,11 @@ export default function EmployeeHistory() {
                     <div className="flex items-center justify-between border-t border-slate-100 pt-2 font-semibold">
                       <span className="text-slate-700">Net Hours</span>
                       <span className="text-slate-800">
-                        {record?.hours != null ? `${record.hours}h` : "—"}
+                        {record?.clockIn && record?.clockOut
+                          ? formatDurationHMS((new Date(record.clockOut).getTime() - new Date(record.clockIn).getTime()) / 3600000)
+                          : record?.hours != null
+                            ? formatDurationHMS(record.hours)
+                            : "—"}
                       </span>
                     </div>
                     <div className="flex items-center justify-between">
@@ -808,6 +821,30 @@ export default function EmployeeHistory() {
                 </div>
               ))}
             </div>
+            {pageCount > 1 && (
+              <div className="flex items-center justify-center gap-3 pt-4">
+                <button
+                  type="button"
+                  onClick={() => setCardPage((p) => p - 1)}
+                  disabled={cardPage === 1}
+                  className="px-3 py-1.5 text-sm rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  Previous
+                </button>
+                <span className="text-sm text-slate-500">
+                  Page {cardPage} of {pageCount}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setCardPage((p) => p + 1)}
+                  disabled={cardPage === pageCount}
+                  className="px-3 py-1.5 text-sm rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  Next
+                </button>
+              </div>
+            )}
+            </>
           )}
         </div>
       )}
