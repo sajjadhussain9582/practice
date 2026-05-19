@@ -3,7 +3,6 @@ import {
   LayoutDashboard,
   Users,
   Clock,
-  DollarSign,
   CalendarDays,
   BarChart3,
   Settings,
@@ -14,7 +13,6 @@ import {
   Briefcase,
   Timer,
   FileText,
-  SlidersHorizontal,
 } from "lucide-react";
 import { useAuth } from "../context/useAuth";
 
@@ -28,7 +26,6 @@ const hrAdminMainNav = [
   { to: "/employees", icon: Users, label: "Employees" },
   { to: "/attendance", icon: Clock, label: "Attendance" },
   { to: "/overtime-adjustments", icon: Timer, label: "OT & Adjustments" },
-  { to: "/configuration", icon: SlidersHorizontal, label: "Configuration" },
   // { to: "/payroll", icon: DollarSign, label: "Payroll" },
   { to: "/documents", icon: FileText, label: "Documents" },
   { to: "/leave", icon: CalendarDays, label: "Leave Management" },
@@ -39,8 +36,8 @@ const hrAdminMgmtNav = [
 ];
 
 const sysNav = [
-  { to: "/profile", icon: UserCircle, label: "My Profile" },
-  { to: "/settings", icon: Settings, label: "Settings" },
+  { to: "/configuration", icon: Settings, label: "Settings" },
+  // { to: "/profile", icon: UserCircle, label: "My Profile" },
 ];
 
 const linkClass = ({ isActive }: { isActive: boolean }) =>

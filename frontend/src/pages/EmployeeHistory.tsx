@@ -15,6 +15,7 @@ import {
   documents,
   type DocumentRecord,
   type EmployeeHistoryResponse,
+  type EmployeeProfileData,
 } from "../lib/api";
 import { Badge, Modal, PageWrapper } from "../components/ui";
 import { useAuth } from "../context/useAuth";
@@ -22,7 +23,197 @@ import { useToast } from "../components/Toast";
 import { docCategoryLabel, formatDurationHMS } from "../lib/employeeAdapters";
 import { downloadFromUrl } from "../lib/download";
 
-type Tab = "monthly" | "attendance" | "leave" | "payroll" | "documents";
+type Tab = "monthly" | "attendance" | "leave" | "payroll" | "documents" | "profile";
+
+function printEmployeePdf(empProfile: EmployeeProfileData): void {
+  const emp = empProfile.employee;
+
+  function safe(v: string | null | undefined): string {
+    return v ?? "—";
+  }
+
+  function fmtDobAge(dob: string | null | undefined): string {
+    if (!dob) return "—";
+    const d = new Date(dob);
+    if (isNaN(d.getTime())) return "—";
+    const today = new Date();
+    let age = today.getFullYear() - d.getFullYear();
+    const dm = today.getMonth() - d.getMonth();
+    if (dm < 0 || (dm === 0 && today.getDate() < d.getDate())) age--;
+    return `${d.toLocaleDateString("en-GB")} (Age: ${age})`;
+  }
+
+  const educationRows = empProfile.education.map((edu) => {
+    const from = edu.from ? new Date(edu.from).getFullYear() : "—";
+    const to = edu.to ? new Date(edu.to).getFullYear() : "—";
+    const gpa = edu.gpa != null ? String(edu.gpa) : "—";
+    return `<tr>
+      <td>${safe(edu.degree)}</td>
+      <td>${safe(edu.institution)}</td>
+      <td>${safe(edu.specialization)}</td>
+      <td>${from}</td>
+      <td>${to}</td>
+      <td>${gpa}</td>
+    </tr>`;
+  }).join("");
+
+  const employmentRows = empProfile.employment.map((job) => {
+    const from = job.from ? new Date(job.from).getFullYear() : "—";
+    const to = job.to ? new Date(job.to).getFullYear() : "—";
+    return `<tr>
+      <td>${safe(job.organization)}</td>
+      <td>${safe(job.position)}</td>
+      <td>${from}</td>
+      <td>${to}</td>
+      <td>${safe(job.duration)}</td>
+    </tr>`;
+  }).join("");
+
+  const docList = empProfile.onboardingDocs.length > 0
+    ? empProfile.onboardingDocs.map((d) => `<li>${safe(d.name)} (${safe(d.type)})</li>`).join("")
+    : "<li>—</li>";
+
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title>Employee Information Form</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: Arial, sans-serif; font-size: 12px; color: #1a1a1a; }
+  h1 { font-size: 20px; text-align: center; margin-bottom: 4px; }
+  .subtitle { text-align: center; font-size: 12px; color: #555; margin-bottom: 20px; }
+  .section { margin-bottom: 18px; border: 1px solid #ccc; border-radius: 4px; padding: 12px 14px; }
+  .section-title { font-size: 13px; font-weight: bold; margin-bottom: 10px; border-bottom: 1px solid #ddd; padding-bottom: 5px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px 16px; }
+  .field { margin-bottom: 4px; }
+  .field-label { font-size: 10px; color: #666; text-transform: uppercase; letter-spacing: 0.4px; }
+  .field-value { font-size: 12px; font-weight: 500; margin-top: 1px; }
+  table { width: 100%; border-collapse: collapse; font-size: 11px; }
+  th, td { border: 1px solid #ccc; padding: 5px 8px; text-align: left; }
+  th { background: #f0f0f0; font-weight: bold; font-size: 10px; text-transform: uppercase; }
+  ul { padding-left: 18px; }
+  ul li { margin-bottom: 3px; }
+  .declaration { font-size: 11px; color: #444; margin-bottom: 12px; }
+  .signature-block { display: flex; justify-content: flex-end; }
+  .signature-inner { width: 280px; }
+  .sig-row { display: flex; align-items: flex-end; gap: 8px; margin-bottom: 18px; }
+  .sig-label { font-size: 11px; white-space: nowrap; }
+  .sig-line { flex: 1; border-bottom: 1px solid #333; }
+  @media print {
+    @page { size: A4; margin: 20mm; }
+    body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .section { page-break-inside: avoid; }
+    footer { position: fixed; bottom: 0; width: 100%; text-align: center; font-size: 10px; color: #999; }
+  }
+  footer::after { counter-increment: page; content: "Page " counter(page); }
+</style>
+</head>
+<body>
+<h1>Employee Information Form</h1>
+<p class="subtitle">Confidential — HR Use Only</p>
+
+<div class="section">
+  <div class="section-title">Personal Information</div>
+  <div class="grid-3">
+    <div class="field"><div class="field-label">Full Name</div><div class="field-value">${safe(emp.name)}</div></div>
+    <div class="field"><div class="field-label">CNIC</div><div class="field-value">${safe(emp.cnic)}</div></div>
+    <div class="field"><div class="field-label">Date of Birth / Age</div><div class="field-value">${fmtDobAge(emp.dob)}</div></div>
+    <div class="field"><div class="field-label">Gender</div><div class="field-value">${safe(emp.gender)}</div></div>
+    <div class="field"><div class="field-label">Blood Group</div><div class="field-value">${safe(emp.bloodGroup)}</div></div>
+    <div class="field"><div class="field-label">Marital Status</div><div class="field-value">${safe(emp.maritalStatus)}</div></div>
+    <div class="field"><div class="field-label">Religion</div><div class="field-value">${safe(emp.religion)}</div></div>
+    <div class="field"><div class="field-label">Nationality</div><div class="field-value">${safe(emp.nationality)}</div></div>
+    <div class="field"><div class="field-label">Father's / Husband's Name</div><div class="field-value">${safe(emp.fatherHusbandName)}</div></div>
+    <div class="field"><div class="field-label">Occupation</div><div class="field-value">${safe(emp.parentOccupation)}</div></div>
+  </div>
+</div>
+
+<div class="section">
+  <div class="section-title">Contact Information</div>
+  <div class="grid">
+    <div class="field"><div class="field-label">Email</div><div class="field-value">${safe(emp.email)}</div></div>
+    <div class="field"><div class="field-label">Phone</div><div class="field-value">${safe(emp.phone)}</div></div>
+    <div class="field"><div class="field-label">Present Address</div><div class="field-value">${safe(emp.location)}</div></div>
+    <div class="field"><div class="field-label">Permanent Address</div><div class="field-value">${safe(emp.permanentAddress)}</div></div>
+  </div>
+</div>
+
+<div class="section">
+  <div class="section-title">Emergency Contact</div>
+  <div class="grid">
+    <div class="field"><div class="field-label">Contact Person</div><div class="field-value">${safe(emp.emergencyContactName)}</div></div>
+    <div class="field"><div class="field-label">Relation</div><div class="field-value">${safe(emp.emergencyContactRelation)}</div></div>
+    <div class="field"><div class="field-label">Contact Number</div><div class="field-value">${safe(emp.emergencyContactNumber)}</div></div>
+  </div>
+</div>
+
+<div class="section">
+  <div class="section-title">Education History</div>
+  ${empProfile.education.length > 0 ? `<table>
+    <thead><tr><th>Degree</th><th>Institution</th><th>Specialization</th><th>From</th><th>To</th><th>GPA</th></tr></thead>
+    <tbody>${educationRows}</tbody>
+  </table>` : "<p>—</p>"}
+</div>
+
+<div class="section">
+  <div class="section-title">Employment History</div>
+  ${empProfile.employment.length > 0 ? `<table>
+    <thead><tr><th>Organization</th><th>Position</th><th>From</th><th>To</th><th>Duration</th></tr></thead>
+    <tbody>${employmentRows}</tbody>
+  </table>` : "<p>—</p>"}
+</div>
+
+<div class="section">
+  <div class="section-title">Submitted Documents</div>
+  <ul>${docList}</ul>
+</div>
+
+<div class="section">
+  <div class="section-title">Declarations</div>
+  <div class="grid" style="margin-bottom:10px">
+    <div class="field"><div class="field-label">Can contact present employer?</div><div class="field-value">${safe(emp.canContactEmployer)}</div></div>
+    <div class="field"><div class="field-label">Relative at company?</div><div class="field-value">${safe(emp.hasRelativeAtCompany)}</div></div>
+    ${emp.relativeDetails ? `<div class="field"><div class="field-label">Relative details</div><div class="field-value">${safe(emp.relativeDetails)}</div></div>` : ""}
+    <div class="field"><div class="field-label">Medical condition?</div><div class="field-value">${safe(emp.hasMedicalCondition)}</div></div>
+    ${emp.medicalCondition ? `<div class="field"><div class="field-label">Medical details</div><div class="field-value">${safe(emp.medicalCondition)}</div></div>` : ""}
+    <div class="field"><div class="field-label">Criminal record?</div><div class="field-value">${safe(emp.hasCriminalRecord)}</div></div>
+    ${emp.criminalDetails ? `<div class="field"><div class="field-label">Criminal details</div><div class="field-value">${safe(emp.criminalDetails)}</div></div>` : ""}
+  </div>
+</div>
+
+<div class="section">
+  <div class="section-title">Certification</div>
+  <p class="declaration">I hereby certify that all information provided is true, correct, and complete to the best of my knowledge.</p>
+  <div class="signature-block">
+    <div class="signature-inner">
+      <div class="sig-row">
+        <span class="sig-label">Signature</span>
+        <div class="sig-line">&nbsp;</div>
+      </div>
+      <div class="sig-row">
+        <span class="sig-label">Name</span>
+        <div class="sig-line">&nbsp;</div>
+      </div>
+      <div class="sig-row">
+        <span class="sig-label">Date</span>
+        <div class="sig-line">&nbsp;</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<footer></footer>
+</body>
+</html>`;
+
+  const win = window.open("", "_blank");
+  if (!win) return;
+  win.document.documentElement.innerHTML = html;
+  win.focus();
+  win.print();
+}
 
 const documentCategoryOptions: Array<{
   value: DocumentRecord["category"];
@@ -189,6 +380,7 @@ export default function EmployeeHistory() {
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [cardPage, setCardPage] = useState(1);
+  const [empProfile, setEmpProfile] = useState<EmployeeProfileData | null>(null);
   const [docSaving, setDocSaving] = useState(false);
   const [savingOtId, setSavingOtId] = useState<string | null>(null);
   const [showUploadDoc, setShowUploadDoc] = useState(false);
@@ -257,10 +449,12 @@ export default function EmployeeHistory() {
       canManageDocuments
         ? documents.list({ employeeId: id })
         : Promise.resolve([]),
+      employeeApi.getProfile(id),
     ])
-      .then(([historyData, docs]) => {
+      .then(([historyData, docs, profileData]) => {
         setData(historyData);
         setEmployeeDocs(docs as DocumentRecord[]);
+        setEmpProfile(profileData as EmployeeProfileData);
       })
       .catch((err: unknown) =>
         setError(err instanceof Error ? err.message : "Failed to load"),
@@ -636,9 +830,12 @@ export default function EmployeeHistory() {
             Documents ({employeeDocs.length})
           </TabButton>
         )}
+        <TabButton active={tab === "profile"} onClick={() => setTab("profile")}>
+          Profile
+        </TabButton>
       </div>
 
-      {tab !== "monthly" && (
+      {tab !== "monthly" && tab !== "profile" && (
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <span className="whitespace-nowrap text-xs text-slate-500">
             {activeCount} records in view
@@ -1239,6 +1436,182 @@ export default function EmployeeHistory() {
                 </tbody>
               </table>
             </div>
+          )}
+        </div>
+      )}
+
+      {tab === "profile" && (
+        <div className="space-y-4">
+          {!empProfile ? (
+            <div className="text-center py-12 text-slate-400 text-sm">Loading profile…</div>
+          ) : (
+            <>
+              <div className="flex justify-end mb-2">
+                <button
+                  type="button"
+                  onClick={() => empProfile && printEmployeePdf(empProfile)}
+                  className="inline-flex items-center gap-2 rounded-lg bg-teal-500 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-600 shadow-sm"
+                >
+                  <Download size={14} /> Download PDF
+                </button>
+              </div>
+
+              {/* Personal info */}
+              <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
+                <h3 className="text-sm font-semibold text-slate-900 mb-4">Personal Information</h3>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                  {[
+                    { label: "Full Name", value: empProfile.employee.name },
+                    { label: "CNIC", value: empProfile.employee.cnic ?? "—" },
+                    { label: "Date of Birth", value: empProfile.employee.dob ? new Date(empProfile.employee.dob).toLocaleDateString("en-GB") : "—" },
+                    { label: "Gender", value: empProfile.employee.gender ?? "—" },
+                    { label: "Blood Group", value: empProfile.employee.bloodGroup ?? "—" },
+                    { label: "Marital Status", value: empProfile.employee.maritalStatus ?? "—" },
+                    { label: "Religion", value: empProfile.employee.religion ?? "—" },
+                    { label: "Nationality", value: empProfile.employee.nationality ?? "—" },
+                    { label: "Father's / Husband's Name", value: empProfile.employee.fatherHusbandName ?? "—" },
+                    { label: "Occupation", value: empProfile.employee.parentOccupation ?? "—" },
+                    { label: "Email", value: empProfile.employee.email },
+                    { label: "Phone", value: empProfile.employee.phone ?? "—" },
+                    { label: "Present Address", value: empProfile.employee.location ?? "—" },
+                    { label: "Permanent Address", value: empProfile.employee.permanentAddress ?? "—" },
+                    { label: "Department", value: typeof empProfile.employee.department === "object" && empProfile.employee.department ? (empProfile.employee.department as { name: string }).name : (empProfile.employee.department as string | null) ?? "—" },
+                    { label: "Role", value: typeof empProfile.employee.jobRole === "object" && empProfile.employee.jobRole ? (empProfile.employee.jobRole as { name: string }).name : "—" },
+                    { label: "Join Date", value: fmtDate(empProfile.employee.joinDate) },
+                    { label: "Status", value: empProfile.employee.status },
+                    { label: "Salary", value: `PKR ${empProfile.employee.salary?.toLocaleString() ?? "—"}` },
+                  ].map(({ label, value }) => (
+                    <div key={label}>
+                      <p className="text-xs text-slate-400">{label}</p>
+                      <p className="text-sm font-medium text-slate-700 mt-0.5">{value}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Emergency contact */}
+              {(empProfile.employee.emergencyContactName || empProfile.employee.emergencyContactNumber) && (
+                <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
+                  <h3 className="text-sm font-semibold text-slate-900 mb-4">Emergency Contact</h3>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                    {[
+                      { label: "Contact Person", value: empProfile.employee.emergencyContactName ?? "—" },
+                      { label: "Relation", value: empProfile.employee.emergencyContactRelation ?? "—" },
+                      { label: "Contact Number", value: empProfile.employee.emergencyContactNumber ?? "—" },
+                    ].map(({ label, value }) => (
+                      <div key={label}>
+                        <p className="text-xs text-slate-400">{label}</p>
+                        <p className="text-sm font-medium text-slate-700 mt-0.5">{value}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Education */}
+              {empProfile.education.length > 0 && (
+                <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
+                  <h3 className="text-sm font-semibold text-slate-900 mb-4">Education History</h3>
+                  <div className="space-y-3">
+                    {empProfile.education.map((edu) => (
+                      <div key={edu.id} className="rounded-lg border border-slate-100 bg-slate-50 px-4 py-3">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <p className="text-sm font-semibold text-slate-800">{edu.degree}</p>
+                            <p className="text-xs text-slate-500 mt-0.5">
+                              {edu.institution}{edu.specialization ? ` — ${edu.specialization}` : ""}
+                            </p>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <p className="text-xs text-slate-500">
+                              {edu.from ? new Date(edu.from).getFullYear() : "—"} – {edu.to ? new Date(edu.to).getFullYear() : "—"}
+                            </p>
+                            {edu.gpa != null && <p className="text-xs text-teal-600 font-medium mt-0.5">GPA {edu.gpa}</p>}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Employment */}
+              {empProfile.employment.length > 0 && (
+                <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
+                  <h3 className="text-sm font-semibold text-slate-900 mb-4">Employment History</h3>
+                  <div className="space-y-3">
+                    {empProfile.employment.map((job) => (
+                      <div key={job.id} className="rounded-lg border border-slate-100 bg-slate-50 px-4 py-3">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <p className="text-sm font-semibold text-slate-800">{job.position}</p>
+                            <p className="text-xs text-slate-500 mt-0.5">{job.organization}</p>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <p className="text-xs text-slate-500">
+                              {job.from ? new Date(job.from).getFullYear() : "—"} – {job.to ? new Date(job.to).getFullYear() : "—"}
+                            </p>
+                            {job.duration && <p className="text-xs text-slate-400 mt-0.5">{job.duration}</p>}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Onboarding documents */}
+              {empProfile.onboardingDocs.length > 0 && (
+                <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
+                  <h3 className="text-sm font-semibold text-slate-900 mb-4">Submitted Documents</h3>
+                  <div className="space-y-2">
+                    {empProfile.onboardingDocs.map((doc) => (
+                      <div key={doc.id} className="flex items-center gap-3 rounded-lg border border-slate-100 bg-slate-50 px-3 py-2">
+                        <FileText size={14} className="shrink-0 text-slate-400" />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-medium text-slate-700">{doc.name}</p>
+                          <p className="text-xs text-slate-400">{doc.type}</p>
+                        </div>
+                        {doc.fileUrl && (
+                          <button type="button"
+                            onClick={() => downloadFromUrl(doc.fileUrl!, doc.name)}
+                            className="shrink-0 rounded p-1.5 text-slate-400 hover:text-teal-600 hover:bg-teal-50">
+                            <Download size={14} />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Declarations */}
+              {(empProfile.employee.canContactEmployer || empProfile.employee.hasRelativeAtCompany || empProfile.employee.hasMedicalCondition || empProfile.employee.hasCriminalRecord) && (
+                <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
+                  <h3 className="text-sm font-semibold text-slate-900 mb-4">Declarations</h3>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                    {[
+                      { label: "Can Contact Employer?", value: empProfile.employee.canContactEmployer },
+                      { label: "Relative at Company?", value: empProfile.employee.hasRelativeAtCompany },
+                      { label: "Relative Details", value: empProfile.employee.relativeDetails },
+                      { label: "Medical Condition?", value: empProfile.employee.hasMedicalCondition },
+                      { label: "Medical Details", value: empProfile.employee.medicalCondition },
+                      { label: "Criminal Record?", value: empProfile.employee.hasCriminalRecord },
+                      { label: "Criminal Details", value: empProfile.employee.criminalDetails },
+                    ].filter((f) => f.value).map(({ label, value }) => (
+                      <div key={label}>
+                        <p className="text-xs text-slate-400">{label}</p>
+                        <p className="text-sm font-medium text-slate-700 mt-0.5">{value}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {empProfile.education.length === 0 && empProfile.employment.length === 0 && empProfile.onboardingDocs.length === 0 && (
+                <div className="text-center py-8 text-slate-400 text-sm">No onboarding data submitted yet.</div>
+              )}
+            </>
           )}
         </div>
       )}

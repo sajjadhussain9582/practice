@@ -62,6 +62,13 @@ const DOC_TYPES = [
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
+const CURRENT_YEAR = new Date().getFullYear();
+
+function sanitizePhone(v: string) { return v.replace(/[^\d+\-()\s]/g, ""); }
+function sanitizeCnic(v: string)  { return v.replace(/[^\d-]/g, ""); }
+function sanitizeYear(v: string)  { return v.replace(/\D/g, "").slice(0, 4); }
+function sanitizeGpa(v: string)   { return v.replace(/[^\d.]/g, ""); }
+
 function emptyEducation(): EducationEntry {
   return { degree: "", institution: "", from: "", to: "", gpa: "", specialization: "" };
 }
@@ -148,6 +155,19 @@ export default function Onboarding() {
     presentAddress: "",
     permanentAddress: "",
   });
+
+  // Auto-calculate age whenever DOB changes
+  useEffect(() => {
+    if (!personal.dob) return;
+    const dob = new Date(personal.dob);
+    if (isNaN(dob.getTime())) return;
+    const today = new Date();
+    let age = today.getFullYear() - dob.getFullYear();
+    const dm = today.getMonth() - dob.getMonth();
+    if (dm < 0 || (dm === 0 && today.getDate() < dob.getDate())) age--;
+    if (age >= 0 && age <= 150) setPersonal((p) => ({ ...p, age: String(age) }));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [personal.dob]);
 
   // Auto-fill from employee record if available
   useEffect(() => {
@@ -270,24 +290,87 @@ export default function Onboarding() {
     req("emergencyContactNumber", "Emergency contact number");
     req("presentAddress", "Present address");
     req("permanentAddress", "Permanent address");
+
+    if (personal.cnic && !/^\d{5}-\d{7}-\d$/.test(personal.cnic))
+      errors.cnic = "CNIC must be in format XXXXX-XXXXXXX-X (digits only)";
+
+    const phoneDigits = (v: string) => v.replace(/\D/g, "").length;
+    if (personal.contactNumber && phoneDigits(personal.contactNumber) < 7)
+      errors.contactNumber = "Enter a valid phone number (at least 7 digits)";
+    if (personal.emergencyContactNumber && phoneDigits(personal.emergencyContactNumber) < 7)
+      errors.emergencyContactNumber = "Enter a valid phone number (at least 7 digits)";
+
+    if (personal.dob) {
+      const dob = new Date(personal.dob);
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      if (dob > today) {
+        errors.dob = "Date of birth cannot be in the future";
+      } else {
+        let calcAge = today.getFullYear() - dob.getFullYear();
+        const dm = today.getMonth() - dob.getMonth();
+        if (dm < 0 || (dm === 0 && today.getDate() < dob.getDate())) calcAge--;
+        if (calcAge < 18) errors.dob = "Must be at least 18 years old";
+        else if (calcAge > 100) errors.dob = "Date of birth seems invalid (age > 100)";
+      }
+    }
+
+    if (personal.age) {
+      const age = parseInt(personal.age, 10);
+      if (isNaN(age) || age < 18 || age > 100)
+        errors.age = "Age must be between 18 and 100";
+    }
+
     return errors;
   }
 
   function validateStep2(): FieldErrors {
     const errors: FieldErrors = {};
     const yearRe = /^\d{4}$/;
+
     education.forEach((e, i) => {
       if (!e.degree.trim()) errors[`edu_${i}_degree`] = "Degree is required";
       if (!e.institution.trim()) errors[`edu_${i}_institution`] = "Institution is required";
-      if (!yearRe.test(e.from)) errors[`edu_${i}_from`] = "Enter a 4-digit year";
-      if (!yearRe.test(e.to)) errors[`edu_${i}_to`] = "Enter a 4-digit year";
+      if (!yearRe.test(e.from)) {
+        errors[`edu_${i}_from`] = "Enter a 4-digit year";
+      } else {
+        const from = parseInt(e.from, 10);
+        if (from > CURRENT_YEAR) errors[`edu_${i}_from`] = `Start year cannot be after ${CURRENT_YEAR}`;
+      }
+      if (!yearRe.test(e.to)) {
+        errors[`edu_${i}_to`] = "Enter a 4-digit year";
+      } else {
+        const to = parseInt(e.to, 10);
+        if (to > CURRENT_YEAR) errors[`edu_${i}_to`] = `End year cannot be after ${CURRENT_YEAR}`;
+        else if (yearRe.test(e.from) && to < parseInt(e.from, 10))
+          errors[`edu_${i}_to`] = "End year must be ≥ start year";
+      }
+      if (e.gpa.trim()) {
+        const gpa = parseFloat(e.gpa);
+        if (isNaN(gpa) || gpa < 0 || gpa > 4)
+          errors[`edu_${i}_gpa`] = "GPA / CGPA must be between 0 and 4";
+      }
     });
+
     employment.forEach((e, i) => {
       if (!e.organization.trim()) errors[`emp_${i}_organization`] = "Organization is required";
       if (!e.position.trim()) errors[`emp_${i}_position`] = "Position is required";
-      if (!yearRe.test(e.from)) errors[`emp_${i}_from`] = "Enter a 4-digit year";
-      if (!yearRe.test(e.to)) errors[`emp_${i}_to`] = "Enter a 4-digit year";
+      if (!yearRe.test(e.from)) {
+        errors[`emp_${i}_from`] = "Enter a 4-digit year";
+      } else {
+        const from = parseInt(e.from, 10);
+        if (from > CURRENT_YEAR) errors[`emp_${i}_from`] = `Start year cannot be after ${CURRENT_YEAR}`;
+      }
+      if (!yearRe.test(e.to)) {
+        errors[`emp_${i}_to`] = "Enter a 4-digit year";
+      } else {
+        const to = parseInt(e.to, 10);
+        if (to > CURRENT_YEAR) errors[`emp_${i}_to`] = `End year cannot be after ${CURRENT_YEAR}`;
+        else if (yearRe.test(e.from) && to < parseInt(e.from, 10))
+          errors[`emp_${i}_to`] = "End year must be ≥ start year";
+      }
     });
+
     return errors;
   }
 
@@ -344,11 +427,31 @@ export default function Onboarding() {
         ),
       );
 
-      // Submit onboarding form data (phone + location write back to Employee row)
       await onboardingApi.submit({
         tempSessionId,
         phone: personal.contactNumber || undefined,
         location: personal.presentAddress || undefined,
+        cnic: personal.cnic || undefined,
+        dob: personal.dob || undefined,
+        age: personal.age ? parseInt(personal.age, 10) : undefined,
+        gender: personal.gender || undefined,
+        bloodGroup: personal.bloodGroup || undefined,
+        maritalStatus: personal.maritalStatus || undefined,
+        religion: personal.religion || undefined,
+        nationality: personal.nationality || undefined,
+        fatherHusbandName: personal.fatherHusbandName || undefined,
+        parentOccupation: personal.parentOccupation || undefined,
+        emergencyContactName: personal.emergencyContactName || undefined,
+        emergencyContactRelation: personal.emergencyContactRelation || undefined,
+        emergencyContactNumber: personal.emergencyContactNumber || undefined,
+        permanentAddress: personal.permanentAddress || undefined,
+        canContactEmployer: declarations.canContactEmployer || undefined,
+        hasRelativeAtCompany: declarations.hasRelativeAtCompany || undefined,
+        relativeDetails: declarations.relativeDetails || undefined,
+        hasMedicalCondition: declarations.hasMedicalCondition || undefined,
+        medicalCondition: declarations.medicalCondition || undefined,
+        hasCriminalRecord: declarations.hasCriminalRecord || undefined,
+        criminalDetails: declarations.criminalDetails || undefined,
         education: education.map((e) => ({
           degree: e.degree,
           institution: e.institution,
@@ -422,8 +525,8 @@ export default function Onboarding() {
                 {(
                   [
                     { label: "Full Name", field: "fullName", placeholder: "e.g. Muhammad Ali Khan" },
-                    { label: "C.N.I.C.#", field: "cnic", placeholder: "e.g. 35202-1234567-1" },
-                    { label: "Date of Birth", field: "dob", type: "date", placeholder: "" },
+                    { label: "C.N.I.C.#", field: "cnic", placeholder: "e.g. 35202-1234567-1", sanitize: sanitizeCnic },
+                    { label: "Date of Birth", field: "dob", type: "date", placeholder: "", max: new Date().toISOString().slice(0, 10) },
                     { label: "Age", field: "age", type: "number", placeholder: "e.g. 28" },
                     { label: "Father's / Husband's Name", field: "fatherHusbandName", placeholder: "e.g. Muhammad Aslam" },
                     { label: "Father's / Husband's Occupation", field: "parentOccupation", placeholder: "e.g. Businessman" },
@@ -432,18 +535,20 @@ export default function Onboarding() {
                     { label: "Marital Status", field: "maritalStatus", type: "select" },
                     { label: "Religion", field: "religion", placeholder: "e.g. Islam" },
                     { label: "Nationality", field: "nationality", placeholder: "e.g. Pakistani" },
-                    { label: "Contact Number", field: "contactNumber", type: "tel", placeholder: "e.g. +92 300 1234567" },
+                    { label: "Contact Number", field: "contactNumber", type: "tel", placeholder: "e.g. +92 300 1234567", sanitize: sanitizePhone },
                     { label: "Email ID", field: "email", type: "email", placeholder: "e.g. ali@example.com" },
                     { label: "Emergency Contact Person", field: "emergencyContactName", placeholder: "e.g. Ahmed Khan" },
                     { label: "Emergency Relation", field: "emergencyContactRelation", placeholder: "e.g. Father" },
-                    { label: "Emergency Contact Number", field: "emergencyContactNumber", type: "tel", placeholder: "e.g. +92 321 7654321" },
+                    { label: "Emergency Contact Number", field: "emergencyContactNumber", type: "tel", placeholder: "e.g. +92 321 7654321", sanitize: sanitizePhone },
                   ] as Array<{
                     label: string;
                     field: keyof typeof personal;
                     type?: string;
                     placeholder?: string;
+                    sanitize?: (v: string) => string;
+                    max?: string;
                   }>
-                ).map(({ label, field, type, placeholder }) => {
+                ).map(({ label, field, type, placeholder, sanitize, max }) => {
                   const hasError = !!fieldErrors[field];
                   return (
                     <div key={field}>
@@ -464,7 +569,8 @@ export default function Onboarding() {
                           type={type ?? "text"}
                           value={personal[field]}
                           placeholder={placeholder}
-                          onChange={(e) => updatePersonal(field, e.target.value)}
+                          max={max}
+                          onChange={(e) => updatePersonal(field, sanitize ? sanitize(e.target.value) : e.target.value)}
                           className={hasError ? errInput : okInput}
                         />
                       )}
@@ -589,7 +695,7 @@ export default function Onboarding() {
                               placeholder="e.g. 2018"
                               maxLength={4}
                               value={entry.from}
-                              onChange={(e) => updateEducation(index, "from", e.target.value)}
+                              onChange={(e) => updateEducation(index, "from", sanitizeYear(e.target.value))}
                               className={fieldErrors[`edu_${index}_from`] ? cardErrInput : cardInput}
                             />
                             {fieldErrors[`edu_${index}_from`] && (
@@ -603,7 +709,7 @@ export default function Onboarding() {
                               placeholder="e.g. 2022"
                               maxLength={4}
                               value={entry.to}
-                              onChange={(e) => updateEducation(index, "to", e.target.value)}
+                              onChange={(e) => updateEducation(index, "to", sanitizeYear(e.target.value))}
                               className={fieldErrors[`edu_${index}_to`] ? cardErrInput : cardInput}
                             />
                             {fieldErrors[`edu_${index}_to`] && (
@@ -615,9 +721,12 @@ export default function Onboarding() {
                             <input
                               value={entry.gpa}
                               placeholder="e.g. 3.5"
-                              onChange={(e) => updateEducation(index, "gpa", e.target.value)}
-                              className={cardInput}
+                              onChange={(e) => updateEducation(index, "gpa", sanitizeGpa(e.target.value))}
+                              className={fieldErrors[`edu_${index}_gpa`] ? cardErrInput : cardInput}
                             />
+                            {fieldErrors[`edu_${index}_gpa`] && (
+                              <p className="mt-1 text-xs text-red-500">{fieldErrors[`edu_${index}_gpa`]}</p>
+                            )}
                           </label>
                         </div>
                       </div>
@@ -692,7 +801,7 @@ export default function Onboarding() {
                               placeholder="e.g. 2020"
                               maxLength={4}
                               value={entry.from}
-                              onChange={(e) => updateEmployment(index, "from", e.target.value)}
+                              onChange={(e) => updateEmployment(index, "from", sanitizeYear(e.target.value))}
                               className={fieldErrors[`emp_${index}_from`] ? cardErrInput : cardInput}
                             />
                             {fieldErrors[`emp_${index}_from`] && (
@@ -706,7 +815,7 @@ export default function Onboarding() {
                               placeholder="e.g. 2022"
                               maxLength={4}
                               value={entry.to}
-                              onChange={(e) => updateEmployment(index, "to", e.target.value)}
+                              onChange={(e) => updateEmployment(index, "to", sanitizeYear(e.target.value))}
                               className={fieldErrors[`emp_${index}_to`] ? cardErrInput : cardInput}
                             />
                             {fieldErrors[`emp_${index}_to`] && (

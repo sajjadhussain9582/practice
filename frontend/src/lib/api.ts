@@ -138,6 +138,27 @@ export type OnboardingSubmitPayload = {
   tempSessionId: string;
   phone?: string;
   location?: string;
+  cnic?: string;
+  dob?: string;
+  age?: number;
+  gender?: string;
+  bloodGroup?: string;
+  maritalStatus?: string;
+  religion?: string;
+  nationality?: string;
+  fatherHusbandName?: string;
+  parentOccupation?: string;
+  emergencyContactName?: string;
+  emergencyContactRelation?: string;
+  emergencyContactNumber?: string;
+  permanentAddress?: string;
+  canContactEmployer?: string;
+  hasRelativeAtCompany?: string;
+  relativeDetails?: string;
+  hasMedicalCondition?: string;
+  medicalCondition?: string;
+  hasCriminalRecord?: string;
+  criminalDetails?: string;
   education: Array<{
     degree: string;
     institution: string;
@@ -360,6 +381,59 @@ export interface EmployeeHistoryResponse {
     used: number;
     total: number;
     remaining: number;
+  }>;
+}
+
+export interface EmployeeProfileData {
+  employee: EmployeeRecord & {
+    department?: { id: string; name: string } | null;
+    jobRole?: { id: string; name: string } | null;
+    cnic?: string | null;
+    dob?: string | null;
+    age?: number | null;
+    gender?: string | null;
+    bloodGroup?: string | null;
+    maritalStatus?: string | null;
+    religion?: string | null;
+    nationality?: string | null;
+    fatherHusbandName?: string | null;
+    parentOccupation?: string | null;
+    emergencyContactName?: string | null;
+    emergencyContactRelation?: string | null;
+    emergencyContactNumber?: string | null;
+    permanentAddress?: string | null;
+    canContactEmployer?: string | null;
+    hasRelativeAtCompany?: string | null;
+    relativeDetails?: string | null;
+    hasMedicalCondition?: string | null;
+    medicalCondition?: string | null;
+    hasCriminalRecord?: string | null;
+    criminalDetails?: string | null;
+  };
+  education: Array<{
+    id: string;
+    degree: string;
+    institution: string;
+    specialization: string | null;
+    gpa: number | null;
+    from: string;
+    to: string;
+  }>;
+  employment: Array<{
+    id: string;
+    organization: string;
+    position: string;
+    from: string;
+    to: string;
+    duration: string | null;
+  }>;
+  onboardingDocs: Array<{
+    id: string;
+    name: string;
+    fileUrl: string | null;
+    type: string;
+    size: string | null;
+    createdAt: string;
   }>;
 }
 
@@ -677,6 +751,8 @@ export const employees = {
     request<EmployeeRecord>(`/api/employees/${id}`, { method: "DELETE" }),
   history: (id: string) =>
     request<EmployeeHistoryResponse>(`/api/employees/${id}/history`),
+  getProfile: (id: string) =>
+    request<EmployeeProfileData>(`/api/employees/${id}/profile`),
 };
 
 // ─── Attendance ────────────────────────────────────────────────────────────────
