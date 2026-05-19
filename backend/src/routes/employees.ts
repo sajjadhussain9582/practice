@@ -312,6 +312,54 @@ router.post(
   },
 );
 
+// ─── Employee profile (own employee + HR_ADMIN) ───────────────────────────────
+router.get(
+  "/:id/profile",
+  requireRole("HR_ADMIN", "EMPLOYEE"),
+  async (req, res) => {
+    try {
+      const employeeId =
+        typeof req.params.id === "string" ? req.params.id : req.params.id[0];
+
+      if (req.user.role === "EMPLOYEE" && req.user.employeeId !== employeeId) {
+        res.status(403).json({ error: "Forbidden" });
+        return;
+      }
+
+      const employee = await prisma.employee.findFirst({
+        where: { id: employeeId, orgId: req.user.orgId! },
+        include: { department: true, jobRole: true, shiftPolicy: true },
+      });
+
+      if (!employee) {
+        res.status(404).json({ error: "Employee not found" });
+        return;
+      }
+
+      const [education, employment, onboardingDocs] = await Promise.all([
+        prisma.educationHistory.findMany({
+          where: { employeeId, orgId: req.user.orgId! },
+          orderBy: { from: "asc" },
+        }),
+        prisma.employmentHistory.findMany({
+          where: { employeeId, orgId: req.user.orgId! },
+          orderBy: { from: "asc" },
+        }),
+        prisma.onboardingDocument.findMany({
+          where: { employeeId, orgId: req.user.orgId! },
+          orderBy: { createdAt: "asc" },
+          select: { id: true, name: true, fileUrl: true, type: true, size: true, createdAt: true },
+        }),
+      ]);
+
+      res.json({ employee, education, employment, onboardingDocs });
+    } catch (err) {
+      console.error("[Employee profile]", err);
+      res.status(500).json({ error: "Failed to fetch employee profile" });
+    }
+  },
+);
+
 // ─── Employee history (HR_ADMIN + SUPER_ADMIN) ────────────────────────────────
 router.get(
   "/:id/history",

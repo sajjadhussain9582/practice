@@ -168,10 +168,58 @@ router.post(
         return;
       }
 
-      const { tempSessionId, phone, location, education, employment } = req.body as {
+      const {
+        tempSessionId,
+        phone,
+        location,
+        education,
+        employment,
+        cnic,
+        dob,
+        age,
+        gender,
+        bloodGroup,
+        maritalStatus,
+        religion,
+        nationality,
+        fatherHusbandName,
+        parentOccupation,
+        emergencyContactName,
+        emergencyContactRelation,
+        emergencyContactNumber,
+        permanentAddress,
+        canContactEmployer,
+        hasRelativeAtCompany,
+        relativeDetails,
+        hasMedicalCondition,
+        medicalCondition,
+        hasCriminalRecord,
+        criminalDetails,
+      } = req.body as {
         tempSessionId: string;
         phone?: string;
         location?: string;
+        cnic?: string;
+        dob?: string;
+        age?: number;
+        gender?: string;
+        bloodGroup?: string;
+        maritalStatus?: string;
+        religion?: string;
+        nationality?: string;
+        fatherHusbandName?: string;
+        parentOccupation?: string;
+        emergencyContactName?: string;
+        emergencyContactRelation?: string;
+        emergencyContactNumber?: string;
+        permanentAddress?: string;
+        canContactEmployer?: string;
+        hasRelativeAtCompany?: string;
+        relativeDetails?: string;
+        hasMedicalCondition?: string;
+        medicalCondition?: string;
+        hasCriminalRecord?: string;
+        criminalDetails?: string;
         education: Array<{
           degree: string;
           institution: string;
@@ -197,6 +245,27 @@ router.post(
         employment,
         phone,
         location,
+        cnic,
+        dob,
+        age,
+        gender,
+        bloodGroup,
+        maritalStatus,
+        religion,
+        nationality,
+        fatherHusbandName,
+        parentOccupation,
+        emergencyContactName,
+        emergencyContactRelation,
+        emergencyContactNumber,
+        permanentAddress,
+        canContactEmployer,
+        hasRelativeAtCompany,
+        relativeDetails,
+        hasMedicalCondition,
+        medicalCondition,
+        hasCriminalRecord,
+        criminalDetails,
       );
 
       await createAuditLog({

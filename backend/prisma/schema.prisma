@@ -192,6 +192,28 @@ model Employee {
 
   onboardingCompleted Boolean @default(false)
 
+  cnic                     String?
+  dob                      DateTime?
+  age                      Int?
+  gender                   String?
+  bloodGroup               String?
+  maritalStatus            String?
+  religion                 String?
+  nationality              String?
+  fatherHusbandName        String?
+  parentOccupation         String?
+  emergencyContactName     String?
+  emergencyContactRelation String?
+  emergencyContactNumber   String?
+  permanentAddress         String?
+  canContactEmployer       String?
+  hasRelativeAtCompany     String?
+  relativeDetails          String?
+  hasMedicalCondition      String?
+  medicalCondition         String?
+  hasCriminalRecord        String?
+  criminalDetails          String?
+
   onboardingDocuments OnboardingDocument[] @relation("onboardingDocuments")
   uploadedDocs        OnboardingDocument[] @relation("docUploader")
   educationHistory    EducationHistory[]   @relation("educationHistory")
