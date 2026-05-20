@@ -200,7 +200,7 @@ export default function Analytics() {
           employeeId: employee.id,
           employeeName: employee.name,
           avatar: avatarInitials(employee.name, employee.avatar),
-          department: employee.department,
+          department: employee.department?.name ?? "—",
           signalLevel,
           signalScore,
           reason: reasons.join(' • '),
