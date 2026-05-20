@@ -163,8 +163,8 @@ function WorkDonut({ progress }: { progress: number }) {
         />
         <defs>
           <linearGradient id="donutGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#0d9488" />
-            <stop offset="100%" stopColor="#2dd4bf" />
+            <stop offset="0%" stopColor="#8a0620" />
+            <stop offset="100%" stopColor="#f05b6a" />
           </linearGradient>
         </defs>
       </svg>
@@ -774,7 +774,7 @@ export default function EmpAttendance() {
                       <div
                         className="relative h-12 w-12 rounded-full"
                         style={{
-                          background: `conic-gradient(#14b8a6 ${progress}%, #e2e8f0 ${progress}% 100%)`,
+                          background: `conic-gradient(#aa0727 ${progress}%, #e2e8f0 ${progress}% 100%)`,
                         }}
                       >
                         <div className="absolute inset-[5px] rounded-full bg-white flex items-center justify-center text-[10px] font-semibold text-slate-700">

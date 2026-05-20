@@ -220,7 +220,7 @@ export default function Dashboard() {
               <XAxis dataKey="label" tick={{ fill: '#94a3b8', fontSize: 11 }} axisLine={false} tickLine={false} />
               <YAxis allowDecimals={false} tick={{ fill: '#94a3b8', fontSize: 11 }} axisLine={false} tickLine={false} />
               <Tooltip contentStyle={{ backgroundColor: '#fff', border: '1px solid #e2e8f0', borderRadius: 8 }} />
-              <Bar dataKey="count" fill="#14b8a6" radius={[6, 6, 0, 0]} />
+              <Bar dataKey="count" fill="#aa0727" radius={[6, 6, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>

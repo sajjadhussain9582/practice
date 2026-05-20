@@ -9,7 +9,7 @@ import { clsx } from 'clsx';
 import { dashboard, employees, leave, type EmployeeRecord, type HrAdminDashboardStats, type LeaveRequestSummary } from '../lib/api';
 import { employeeStatusLabel, leaveTypeLabel } from '../lib/employeeAdapters';
 
-const pieColors = ['#14b8a6', '#3b82f6', '#f59e0b', '#ef4444'];
+const pieColors = ['#aa0727', '#3b82f6', '#f59e0b', '#ef4444'];
 
 type AttentionRow = {
   employeeId: string;
@@ -281,7 +281,7 @@ export default function Analytics() {
               <XAxis dataKey="dept" tick={{ fill: '#94a3b8', fontSize: 11 }} axisLine={false} tickLine={false} />
               <YAxis allowDecimals={false} tick={{ fill: '#94a3b8', fontSize: 11 }} axisLine={false} tickLine={false} />
               <Tooltip contentStyle={{ backgroundColor: '#fff', border: '1px solid #e2e8f0', borderRadius: 8 }} labelStyle={{ color: '#0f172a' }} />
-              <Bar dataKey="count" fill="#14b8a6" radius={[4, 4, 0, 0]} name="Employees" />
+              <Bar dataKey="count" fill="#aa0727" radius={[4, 4, 0, 0]} name="Employees" />
             </BarChart>
           </ResponsiveContainer>
         </div>

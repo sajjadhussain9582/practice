@@ -19,7 +19,7 @@ export default function AuthLayout({ children, title, subtitle }: AuthLayoutProp
     <div className="min-h-screen flex bg-slate-50">
       <div
         className="hidden lg:flex lg:w-[46%] xl:w-[42%] flex-col justify-between p-10 relative overflow-hidden"
-        style={{ background: 'linear-gradient(145deg, #0d9488 0%, #14b8a6 45%, #0891b2 100%)' }}
+        style={{ background: 'linear-gradient(145deg, #8a0620 0%, #aa0727 45%, #06092B 100%)' }}
       >
         <div className="absolute -top-20 -left-20 w-80 h-80 rounded-full bg-white/10" />
         <div className="absolute top-1/3 -right-16 w-56 h-56 rounded-full bg-white/10" />
@@ -61,7 +61,7 @@ export default function AuthLayout({ children, title, subtitle }: AuthLayoutProp
 
       <div className="flex-1 flex flex-col">
         <div className="lg:hidden flex items-center gap-3 px-6 pt-6 pb-4"
-          style={{ background: 'linear-gradient(135deg, #0d9488, #14b8a6)' }}>
+          style={{ background: 'linear-gradient(135deg, #8a0620, #aa0727)' }}>
           <div className="w-8 h-8 rounded-lg bg-white/20 flex items-center justify-center">
             <Building2 size={16} className="text-white" />
           </div>
@@ -72,7 +72,7 @@ export default function AuthLayout({ children, title, subtitle }: AuthLayoutProp
           <div className="w-full max-w-md">
             <div className="bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden">
               <div className="px-8 pt-8 pb-6"
-                style={{ background: 'linear-gradient(135deg, #0d9488 0%, #14b8a6 60%, #2dd4bf 100%)' }}>
+                style={{ background: 'linear-gradient(135deg, #8a0620 0%, #aa0727 60%, #f05b6a 100%)' }}>
                 <h2 className="text-white text-2xl font-bold">{title}</h2>
                 <p className="text-teal-100 text-sm mt-1">{subtitle}</p>
               </div>

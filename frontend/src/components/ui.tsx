@@ -37,7 +37,7 @@ export function StatCard({
         className="relative overflow-hidden rounded-xl p-5 flex items-start justify-between shadow-sm"
         style={{
           background:
-            "linear-gradient(135deg, #0d9488 0%, #14b8a6 50%, #2dd4bf 100%)",
+            "linear-gradient(135deg, #8a0620 0%, #aa0727 50%, #f05b6a 100%)",
         }}
       >
         <div className="absolute -top-4 -right-4 w-24 h-24 rounded-full bg-white/10" />

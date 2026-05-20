@@ -1,5 +1,20 @@
 @import "tailwindcss";
 
+/* ── StrategistHub brand: remap teal → crimson red #AA0727 ───────────────── */
+@theme {
+  --color-teal-50:  #fef2f3;
+  --color-teal-100: #fde0e3;
+  --color-teal-200: #fbc5ca;
+  --color-teal-300: #f79aa2;
+  --color-teal-400: #f05b6a;
+  --color-teal-500: #aa0727;
+  --color-teal-600: #8a0620;
+  --color-teal-700: #6e0419;
+  --color-teal-800: #590314;
+  --color-teal-900: #480310;
+  --color-teal-950: #2d010a;
+}
+
 * { box-sizing: border-box; }
 
 body {

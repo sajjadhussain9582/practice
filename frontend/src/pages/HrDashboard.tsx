@@ -44,7 +44,7 @@ const activityDots = [
   "bg-amber-500",
   "bg-rose-500",
 ];
-const summaryColors = ["#14b8a6", "#0ea5e9", "#a855f7", "#f59e0b", "#ef4444"];
+const summaryColors = ["#aa0727", "#0ea5e9", "#a855f7", "#f59e0b", "#ef4444"];
 
 function getCurrentMonthLabel() {
   return new Intl.DateTimeFormat("en-US", {
@@ -353,7 +353,7 @@ export default function HrDashboard() {
                 }}
                 labelStyle={{ color: "#0f172a" }}
               />
-              <Bar dataKey="count" fill="#14b8a6" radius={[6, 6, 0, 0]} />
+              <Bar dataKey="count" fill="#aa0727" radius={[6, 6, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>

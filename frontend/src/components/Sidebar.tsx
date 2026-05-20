@@ -68,10 +68,10 @@ export default function Sidebar({ open, onClose }: SidebarProps) {
   return (
     <aside
       style={{ transition: "transform 0.3s ease" }}
-      className={`fixed left-0 top-0 h-screen w-56 flex flex-col bg-[#0f1117] border-r border-[#1e2232] z-40
+      className={`fixed left-0 top-0 h-screen w-56 flex flex-col bg-[#06092B] border-r border-[#0d1447] z-40
         ${open ? "translate-x-0" : "-translate-x-full"}`}
     >
-      <div className="flex items-center justify-between px-4 py-5 border-b border-[#1e2232]">
+      <div className="flex items-center justify-between px-4 py-5 border-b border-[#0d1447]">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-lg bg-teal-500 flex items-center justify-center shrink-0">
             <Building2 size={16} className="text-white" />
@@ -138,7 +138,7 @@ export default function Sidebar({ open, onClose }: SidebarProps) {
         ))}
       </nav>
 
-      <div className="px-4 py-4 border-t border-[#1e2232]">
+      <div className="px-4 py-4 border-t border-[#0d1447]">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-full bg-teal-500/20 border border-teal-500/30 flex items-center justify-center shrink-0">
             <span className="text-teal-400 text-xs font-bold">

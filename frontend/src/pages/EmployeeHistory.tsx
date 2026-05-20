@@ -959,7 +959,7 @@ export default function EmployeeHistory() {
                     <div
                       className="relative h-12 w-12 rounded-full"
                       style={{
-                        background: `conic-gradient(#14b8a6 ${progress}%, #e2e8f0 ${progress}% 100%)`,
+                        background: `conic-gradient(#aa0727 ${progress}%, #e2e8f0 ${progress}% 100%)`,
                       }}
                     >
                       <div className="absolute inset-1.25 rounded-full bg-white flex items-center justify-center text-[10px] font-semibold text-slate-700">

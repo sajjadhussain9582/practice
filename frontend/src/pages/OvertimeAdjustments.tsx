@@ -90,7 +90,7 @@ function createInitialManualForm(): ManualForm {
 
 const APPROVE_BUTTON_GRADIENT_STYLE = {
   background:
-    "linear-gradient(135deg, #0d9488 0%, #14b8a6 50%, #2dd4bf 100%)",
+    "linear-gradient(135deg, #8a0620 0%, #aa0727 50%, #f05b6a 100%)",
 };
 
 export default function OvertimeAdjustments() {
