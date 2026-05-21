@@ -15,6 +15,7 @@ import {
   employees,
   leave,
   type LeaveRequestSummary,
+  type EmployeeBalanceResponse,
 } from "../../lib/api";
 import {
   formatTimeFull,
@@ -48,16 +49,7 @@ type ApiEmployee = {
 
 type MyStats = {
   todayRecord: { clockIn: string | null; clockOut: string | null } | null;
-  leaveBalance: {
-    annualLeaveUsed: number;
-    annualLeaveTotal: number;
-    sickLeaveUsed: number;
-    sickLeaveTotal: number;
-    personalLeaveUsed: number;
-    personalLeaveTotal: number;
-    maternityLeaveUsed: number;
-    maternityLeaveTotal: number;
-  } | null;
+  leaveBalance: EmployeeBalanceResponse | null;
   pendingLeaves: number;
   latestPayroll: { month: string; netPay: number; status: string } | null;
 };
@@ -190,7 +182,7 @@ export default function EmpDashboard() {
   }
 
   const lb = stats?.leaveBalance;
-  const annualLeft = lb ? lb.annualLeaveTotal - lb.annualLeaveUsed : null;
+  const annualLeft = lb ? lb.totalPool : null;
   const latest = stats?.latestPayroll;
 
   const recentActivity: {
@@ -305,11 +297,11 @@ export default function EmpDashboard() {
           iconBg="bg-teal-50"
         />
         <StatCard
-          title="Annual Leave Left"
+          title="Leave Pool"
           value={annualLeft != null ? `${annualLeft} days` : "—"}
           subtitle={
             lb
-              ? `${lb.annualLeaveUsed} used of ${lb.annualLeaveTotal}`
+              ? lb.pooled.map((p) => `${p.name}: ${p.remaining}`).join(" · ") || "No pooled policies"
               : "Balance loading…"
           }
           icon={<CalendarDays size={20} className="text-purple-600" />}
@@ -342,6 +334,15 @@ export default function EmpDashboard() {
           iconBg="bg-blue-50"
         />
       </div>
+
+      {lb && lb.unpaidDays > 0 && (
+        <div className="mb-6 flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3">
+          <AlertCircle size={18} className="mt-0.5 shrink-0 text-amber-500" />
+          <p className="text-sm text-amber-800">
+            You have <strong>{lb.unpaidDays}</strong> approved unpaid leave{lb.unpaidDays !== 1 ? " days" : " day"} this period. These may affect your net pay.
+          </p>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="lg:col-span-1 bg-white border border-slate-200 rounded-xl p-5 shadow-sm flex flex-col items-center justify-center gap-4">

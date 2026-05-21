@@ -1,0 +1,959 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>TeamOps HRMS — Engineering Reference</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 15px;
+    line-height: 1.7;
+    color: #1e293b;
+    background: #f8fafc;
+  }
+
+  /* ── Layout ── */
+  .page {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 48px 32px 80px;
+  }
+
+  /* ── Header ── */
+  .doc-header {
+    border-bottom: 2px solid #0d9488;
+    padding-bottom: 24px;
+    margin-bottom: 40px;
+  }
+  .doc-header h1 {
+    font-size: 26px;
+    font-weight: 700;
+    color: #0f172a;
+    letter-spacing: -0.3px;
+  }
+  .doc-header p {
+    margin-top: 6px;
+    color: #64748b;
+    font-size: 14px;
+  }
+  .doc-badge {
+    display: inline-block;
+    background: #f0fdfa;
+    border: 1px solid #99f6e4;
+    color: #0d9488;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    padding: 2px 8px;
+    border-radius: 4px;
+    margin-bottom: 10px;
+  }
+
+  /* ── TOC ── */
+  .toc {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 24px 28px;
+    margin-bottom: 40px;
+  }
+  .toc h2 {
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: #94a3b8;
+    margin-bottom: 14px;
+  }
+  .toc ol {
+    padding-left: 20px;
+    column-count: 2;
+    column-gap: 32px;
+  }
+  .toc li {
+    margin-bottom: 5px;
+    font-size: 14px;
+    break-inside: avoid;
+  }
+  .toc a {
+    color: #0d9488;
+    text-decoration: none;
+  }
+  .toc a:hover { text-decoration: underline; }
+
+  /* ── Section headings ── */
+  h2 {
+    font-size: 20px;
+    font-weight: 700;
+    color: #0f172a;
+    margin-top: 52px;
+    margin-bottom: 18px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #e2e8f0;
+  }
+  h3 {
+    font-size: 15px;
+    font-weight: 700;
+    color: #0d9488;
+    margin-top: 28px;
+    margin-bottom: 10px;
+  }
+  h4 {
+    font-size: 14px;
+    font-weight: 600;
+    color: #334155;
+    margin-top: 20px;
+    margin-bottom: 8px;
+  }
+
+  /* ── Prose ── */
+  p { margin-bottom: 12px; }
+  p:last-child { margin-bottom: 0; }
+
+  strong { font-weight: 600; color: #0f172a; }
+
+  ul, ol {
+    padding-left: 22px;
+    margin-bottom: 14px;
+  }
+  li { margin-bottom: 5px; }
+  li ul, li ol { margin-top: 4px; margin-bottom: 4px; }
+
+  hr {
+    border: none;
+    border-top: 1px solid #e2e8f0;
+    margin: 40px 0;
+  }
+
+  /* ── Inline code ── */
+  code {
+    font-family: "Cascadia Code", "Fira Code", "Consolas", monospace;
+    font-size: 12.5px;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    color: #0f172a;
+    padding: 1px 5px;
+    border-radius: 4px;
+    white-space: nowrap;
+  }
+
+  /* ── Code blocks ── */
+  pre {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-left: 3px solid #0d9488;
+    border-radius: 6px;
+    padding: 16px 20px;
+    overflow-x: auto;
+    margin: 14px 0 20px;
+    font-family: "Cascadia Code", "Fira Code", "Consolas", monospace;
+    font-size: 12.5px;
+    line-height: 1.6;
+    color: #1e293b;
+  }
+  pre code {
+    background: none;
+    border: none;
+    padding: 0;
+    font-size: inherit;
+    white-space: pre;
+    color: inherit;
+  }
+
+  /* ── Tables ── */
+  .table-wrap { overflow-x: auto; margin: 16px 0 24px; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13.5px;
+    background: #fff;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid #e2e8f0;
+  }
+  thead tr { background: #f8fafc; }
+  th {
+    text-align: left;
+    padding: 10px 14px;
+    font-size: 11.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #64748b;
+    border-bottom: 1px solid #e2e8f0;
+  }
+  td {
+    padding: 9px 14px;
+    border-bottom: 1px solid #f1f5f9;
+    vertical-align: top;
+  }
+  tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: #f8fafc; }
+  td code { white-space: nowrap; }
+
+  /* ── Callout / warning boxes ── */
+  .callout {
+    border-radius: 8px;
+    padding: 12px 16px;
+    margin: 16px 0;
+    font-size: 13.5px;
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+  }
+  .callout.warn {
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    color: #92400e;
+  }
+  .callout.info {
+    background: #f0fdfa;
+    border: 1px solid #99f6e4;
+    color: #134e4a;
+  }
+  .callout-icon { font-size: 15px; line-height: 1.5; flex-shrink: 0; }
+
+  /* ── Section card wrapper ── */
+  .section {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 28px 32px;
+    margin-bottom: 32px;
+  }
+  .section h2 {
+    margin-top: 0;
+  }
+
+  /* ── Checklist ── */
+  .checklist li { list-style: none; margin-bottom: 8px; padding-left: 0; }
+  .checklist li::before {
+    content: "☐ ";
+    color: #0d9488;
+    font-weight: 700;
+  }
+  .checklist { padding-left: 0; }
+
+  /* ── Step list ── */
+  .steps { counter-reset: step; padding-left: 0; }
+  .steps li {
+    counter-increment: step;
+    list-style: none;
+    display: flex;
+    gap: 12px;
+    margin-bottom: 10px;
+    align-items: flex-start;
+  }
+  .steps li::before {
+    content: counter(step);
+    background: #0d9488;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+    min-width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 2px;
+    flex-shrink: 0;
+  }
+
+  @media (max-width: 640px) {
+    .page { padding: 24px 16px 60px; }
+    .toc ol { column-count: 1; }
+    .section { padding: 20px 18px; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <!-- Header -->
+  <div class="doc-header">
+    <div class="doc-badge">Internal Technical Reference</div>
+    <h1>TeamOps HRMS — Engineering Reference</h1>
+    <p>Complete architecture, data model, API routes, biometric pipeline, and leave engine reference for engineers joining the project.</p>
+  </div>
+
+  <!-- TOC -->
+  <div class="toc">
+    <h2>Table of Contents</h2>
+    <ol>
+      <li><a href="#s1">System Overview</a></li>
+      <li><a href="#s2">Tech Stack</a></li>
+      <li><a href="#s3">Repository Structure</a></li>
+      <li><a href="#s4">Database Schema</a></li>
+      <li><a href="#s5">Authentication &amp; Authorization</a></li>
+      <li><a href="#s6">API Reference</a></li>
+      <li><a href="#s7">Frontend Architecture</a></li>
+      <li><a href="#s8">Biometric Attendance Pipeline</a></li>
+      <li><a href="#s9">Leave Engine</a></li>
+      <li><a href="#s10">Adding a New Feature</a></li>
+      <li><a href="#s11">Environment Variables</a></li>
+      <li><a href="#s12">Known Gotchas &amp; Decisions</a></li>
+    </ol>
+  </div>
+
+  <!-- 1. System Overview -->
+  <div class="section" id="s1">
+    <h2>1. System Overview</h2>
+    <p>TeamOps is a <strong>multi-tenant HR Management System</strong>. Every piece of data (employees, attendance, leave, payroll, documents) is scoped to an <code>orgId</code>. There is no cross-tenant data leakage — queries that don't scope to <code>orgId</code> are a bug.</p>
+
+    <h3>Three Roles</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Role</th><th>Description</th><th>orgId</th><th>employeeId</th></tr></thead>
+        <tbody>
+          <tr><td><code>SUPER_ADMIN</code></td><td>Platform owner. Manages orgs and HR admins.</td><td><code>null</code></td><td><code>null</code></td></tr>
+          <tr><td><code>HR_ADMIN</code></td><td>Admin for one organization. Full CRUD on their org.</td><td>set</td><td><code>null</code></td></tr>
+          <tr><td><code>EMPLOYEE</code></td><td>Self-service access to own attendance, leave, payroll, docs.</td><td>set</td><td>set</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Core Modules</h3>
+    <ul>
+      <li><strong>Attendance</strong> — biometric ZKTeco device polling + employee clock-in/out, shift policies, overtime</li>
+      <li><strong>Leave</strong> — policy-based waterfall leave consumption, unpaid leave support</li>
+      <li><strong>Payroll</strong> — payroll records and payslips</li>
+      <li><strong>Documents</strong> — file upload/download via Supabase Storage</li>
+      <li><strong>Onboarding</strong> — employee profile completion before portal access</li>
+      <li><strong>Organizations</strong> — SUPER_ADMIN management of tenants and HR admins</li>
+    </ul>
+  </div>
+
+  <!-- 2. Tech Stack -->
+  <div class="section" id="s2">
+    <h2>2. Tech Stack</h2>
+    <h3>Backend (<code>backend/</code>)</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Layer</th><th>Technology</th></tr></thead>
+        <tbody>
+          <tr><td>Runtime</td><td>Node.js 22, TypeScript 5</td></tr>
+          <tr><td>Framework</td><td>Express 4</td></tr>
+          <tr><td>ORM</td><td>Prisma 6 + PostgreSQL (hosted on Supabase)</td></tr>
+          <tr><td>Auth</td><td>Custom JWT (<code>jsonwebtoken</code>) + argon2 password hashing</td></tr>
+          <tr><td>Validation</td><td>Zod</td></tr>
+          <tr><td>Queue</td><td>BullMQ + ioredis (Redis)</td></tr>
+          <tr><td>Scheduling</td><td>node-cron</td></tr>
+          <tr><td>Biometric devices</td><td>zkteco-js</td></tr>
+          <tr><td>File upload</td><td>multer (memory storage)</td></tr>
+          <tr><td>File storage</td><td>Supabase Storage</td></tr>
+          <tr><td>Notifications</td><td>nodemailer (SMTP) or console fallback</td></tr>
+          <tr><td>Date/timezone</td><td>date-fns, date-fns-tz</td></tr>
+          <tr><td>Dev server</td><td>tsx watch</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Frontend (<code>frontend/</code>)</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Layer</th><th>Technology</th></tr></thead>
+        <tbody>
+          <tr><td>Runtime</td><td>Vite 8, TypeScript 6</td></tr>
+          <tr><td>Framework</td><td>React 19</td></tr>
+          <tr><td>Routing</td><td>React Router DOM v7</td></tr>
+          <tr><td>Styling</td><td>Tailwind CSS v4 (inline config in <code>index.css</code>, no <code>tailwind.config.js</code>)</td></tr>
+          <tr><td>Charts</td><td>Recharts</td></tr>
+          <tr><td>Icons</td><td>Lucide React</td></tr>
+          <tr><td>Supabase client</td><td>@supabase/supabase-js (optional, for auth SSO)</td></tr>
+          <tr><td>API client</td><td>Custom <code>request&lt;T&gt;()</code> function in <code>src/lib/api.ts</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 3. Repository Structure -->
+  <div class="section" id="s3">
+    <h2>3. Repository Structure</h2>
+    <pre>/ (repo root)
+├── backend/
+│   ├── prisma/
+│   │   ├── schema.prisma          ← single source of truth for the DB
+│   │   └── seed.ts                ← creates SUPER_ADMIN + demo data
+│   ├── scripts/
+│   │   └── create-super-admin.ts
+│   └── src/
+│       ├── index.ts               ← Express entry: middleware, route mounting, startup
+│       ├── lib/
+│       │   ├── prisma.ts          ← Prisma singleton (never create a second instance)
+│       │   ├── audit.ts           ← createAuditLog() helper
+│       │   ├── datetime.ts        ← logicalDateKey(), localDayStart()
+│       │   ├── resolveAccessToken.ts ← 3-strategy token resolution
+│       │   ├── supabaseAdmin.ts   ← service-role client
+│       │   └── supabaseStorage.ts ← upload/replace/delete helpers
+│       ├── middleware/
+│       │   ├── authenticate.ts    ← verifies token, attaches req.user: JwtPayload
+│       │   ├── roleGuard.ts       ← requireRole(...roles), requireOrgAccess()
+│       │   └── upload.ts          ← multer memory-storage
+│       ├── routes/
+│       │   ├── auth.ts            ← /api/auth/*
+│       │   ├── organizations.ts   ← /api/super/organizations/*
+│       │   ├── employees.ts       ← /api/employees/*
+│       │   ├── attendance.ts      ← /api/attendance/*
+│       │   ├── payroll.ts         ← /api/payroll/*
+│       │   ├── leave.ts           ← /api/leave/*
+│       │   ├── documents.ts       ← /api/documents/*
+│       │   ├── dashboard.ts       ← /api/dashboard/*
+│       │   ├── device.routes.ts   ← /api/devices/*
+│       │   ├── shifts.ts          ← /api/shifts/*
+│       │   ├── departments.ts     ← /api/departments/*
+│       │   ├── job-roles.ts       ← /api/job-roles/*
+│       │   ├── leave-policies.ts  ← /api/leave-policies/*
+│       │   └── onboarding.routes.ts ← /api/onboarding/*
+│       ├── services/
+│       │   ├── AttendanceEngine.ts   ← core attendance processing
+│       │   ├── LeaveEngine.ts        ← consumeLeave(), reverseLeave()
+│       │   ├── onboarding.service.ts
+│       │   ├── jobs/sync-scheduler.service.ts ← node-cron scheduler
+│       │   ├── queue/
+│       │   │   ├── attendance-queue.ts
+│       │   │   └── attendance-worker.ts
+│       │   └── zkteco/zkteco.device-service.ts
+│       └── types/index.ts         ← Role, JwtPayload, Express augment
+│
+├── frontend/
+│   └── src/
+│       ├── main.tsx / App.tsx     ← entry + full route tree + guards
+│       ├── lib/api.ts             ← ALL API calls + DTO types (single source of truth)
+│       ├── context/AuthProvider.tsx / useAuth.ts
+│       ├── components/
+│       │   ├── Layout.tsx / EmployeeLayout.tsx
+│       │   ├── Sidebar.tsx / EmployeeSidebar.tsx
+│       │   └── ui.tsx, Toast.tsx
+│       └── pages/
+│           ├── auth/              ← Login, Signup, ForgotPassword, ResetPassword
+│           ├── HrDashboard, Employees, Attendance, Leave, Payroll ...
+│           └── employee/
+│               ├── EmpDashboard, EmpAttendance, EmpLeave, EmpDocuments ...
+│               └── Onboarding.tsx
+│
+└── docs/</pre>
+  </div>
+
+  <!-- 4. Database Schema -->
+  <div class="section" id="s4">
+    <h2>4. Database Schema</h2>
+    <p>Read <code>backend/prisma/schema.prisma</code> before writing any query. Below is a model-by-model summary.</p>
+
+    <h3>Organization</h3>
+    <pre>id        String  PK
+name      String
+slug      String  UNIQUE  (URL-safe lowercase, e.g. "acme-corp")
+industry  String?
+plan      Enum    FREE | PRO | ENTERPRISE</pre>
+
+    <h3>User</h3>
+    <pre>id                String  PK
+email             String  UNIQUE
+passwordHash      String
+name              String
+role              Enum    SUPER_ADMIN | HR_ADMIN | EMPLOYEE
+orgId             String? FK → Organization  (null for SUPER_ADMIN)
+employeeId        String? FK → Employee      (set for EMPLOYEE users)
+isActive          Boolean
+mustResetPassword Boolean  (true after SUPER_ADMIN creates HR admin)
+lastLoginAt       DateTime?</pre>
+
+    <h3>Employee</h3>
+    <pre>id              String   PK
+orgId           String   FK → Organization
+name, email, phone, location
+status          Enum     ACTIVE | INACTIVE | TERMINATED
+departmentId    String?  FK → Department
+jobRoleId       String?  FK → JobRole
+shiftPolicyId   String?  FK → ShiftPolicy
+joinDate        DateTime?
+avatarUrl       String?
+
+-- Onboarding fields (filled via /api/onboarding/submit):
+cnic, dob, age, gender, bloodGroup, maritalStatus, religion,
+nationality, fatherHusbandName, parentOccupation,
+emergencyContactName/Relation/Number, permanentAddress,
+canContactEmployer, hasRelativeAtCompany, relativeDetails,
+hasMedicalCondition, medicalCondition, hasCriminalRecord, criminalDetails,
+onboardingCompleted Boolean</pre>
+
+    <h3>ShiftPolicy</h3>
+    <pre>id                       String  PK
+orgId                    String  FK
+name, startTime, endTime String  "HH:MM"
+timezone                 String  default "UTC"
+graceMinutes             Int     default 0
+halfDayThresholdMinutes  Int     default 240
+isDefault                Boolean (only one per org)
+breakPolicy              Enum    NONE | FIXED_MINUTES | FIXED_WINDOW | FLEXIBLE
+breakMinutes             Int?    (FIXED_MINUTES / FLEXIBLE)
+breakStartTime           String? (FIXED_WINDOW)
+breakEndTime             String? (FIXED_WINDOW)</pre>
+
+    <h3>AttendanceRecord</h3>
+    <pre>id            String   PK
+orgId, employeeId
+date          DateTime UTC midnight of the logical shift date
+clockIn       DateTime?
+clockOut      DateTime?
+status        Enum     PRESENT | ABSENT | LATE | HALF_DAY | ON_LEAVE
+grossHours, netHours, overtimeHours Float?
+isHalfDay     Boolean
+editedByHr    Boolean  (when true, reconciliation skips this record)</pre>
+
+    <h3>LeaveRequest</h3>
+    <pre>id           String  PK
+orgId, employeeId
+type         Enum    ANNUAL_LEAVE | SICK_LEAVE | PERSONAL_LEAVE | MATERNITY_PATERNITY
+policyId     String? FK → OrgLeavePolicy (null for legacy type-based requests)
+startDate, endDate DateTime
+days         Int
+status       Enum    PENDING | APPROVED | REJECTED
+reason       String?
+isUnpaid     Boolean  (true when days > remaining balance)
+attachmentUrl, attachmentPath String?
+reviewedBy, reviewNote String?</pre>
+
+    <h3>OrgLeavePolicy <span style="color:#d97706;font-size:12px">⚠ accessed via <code>prisma as any</code></span></h3>
+    <pre>id               String  PK
+orgId            String  FK
+name             String  (e.g. "Annual Leave", "Casual Leave")
+totalDays        Int
+isCasualFallback Boolean (only one per org — the overflow bucket)
+sortOrder        Int     (consumption order; lower = consumed first)</pre>
+
+    <h3>EmployeeLeaveBalance <span style="color:#d97706;font-size:12px">⚠ accessed via <code>prisma as any</code></span></h3>
+    <pre>id         String  PK
+orgId, employeeId
+policyId   String  FK → OrgLeavePolicy
+total      Int     (may differ from policy.totalDays if customized)
+used       Int</pre>
+
+    <div class="callout warn">
+      <span class="callout-icon">⚠️</span>
+      <span><strong>LeaveBalance (legacy)</strong> — Fixed-category columns still in schema. Do not use for new code. All balance logic now reads from OrgLeavePolicy + EmployeeLeaveBalance.</span>
+    </div>
+
+    <h3>Document</h3>
+    <pre>id, orgId, employeeId? (null = org-wide / POLICIES category)
+name, category  Enum  CONTRACTS | TAX_FORMS | IDENTITY | LEGAL | REVIEWS | POLICIES
+fileUrl, filePath  (Supabase Storage object path)
+size, type  (file extension, uppercase), uploadedBy (email)</pre>
+
+    <h3>AuditLog</h3>
+    <pre>id, orgId, action, entity, entityId, details?, performedBy (email), ipAddress?, createdAt</pre>
+  </div>
+
+  <!-- 5. Auth & Authz -->
+  <div class="section" id="s5">
+    <h2>5. Authentication &amp; Authorization</h2>
+
+    <h3>Token Resolution (<code>resolveAccessToken.ts</code>)</h3>
+    <p>Three strategies tried in order:</p>
+    <ol>
+      <li><strong>Custom JWT</strong> — verify with <code>JWT_SECRET</code>. Primary path for all frontend API calls.</li>
+      <li><strong>Supabase HS256 JWT</strong> — verify with <code>SUPABASE_JWT_SECRET</code>. Used for Supabase Auth SSO.</li>
+      <li><strong>Supabase REST API</strong> — POST to <code>/auth/v1/user</code>, then email lookup in Prisma. Slowest; only fires when 1 and 2 fail.</li>
+    </ol>
+    <p>The resolved payload (<code>JwtPayload</code>) is attached to every request as <code>req.user</code>:</p>
+    <pre>{ userId, email, role, orgId, employeeId }</pre>
+
+    <h3>Middleware Chain</h3>
+    <pre>authenticate → requireOrgAccess? → requireRole(...)</pre>
+    <ul>
+      <li><code>authenticate</code> — resolves token, attaches <code>req.user</code>, returns 401 on failure.</li>
+      <li><code>requireOrgAccess</code> — returns 403 if <code>req.user.orgId</code> is null. SUPER_ADMIN bypasses for cross-org endpoints.</li>
+      <li><code>requireRole(...roles)</code> — returns 403 if <code>req.user.role</code> not in set.</li>
+    </ul>
+
+    <h3>Login Flow (<code>/api/auth/login</code>)</h3>
+    <ol class="steps">
+      <li>Look up <code>User</code> by email.</li>
+      <li>If Supabase configured, optionally try Supabase sign-in.</li>
+      <li>Verify argon2 password hash.</li>
+      <li>Call <code>serializeUser()</code> — SUPER_ADMIN gets <code>orgId = null</code>, <code>employeeId = null</code>.</li>
+      <li>Sign and return custom JWT + user object.</li>
+    </ol>
+
+    <h3>Frontend Auth State</h3>
+    <ul>
+      <li>Token stored in <code>localStorage</code> key <code>teamops.auth.access_token</code>.</li>
+      <li>User stored under <code>teamops.auth.user</code>.</li>
+      <li><code>AuthProvider.tsx</code> manages all read/write — pages never touch localStorage directly.</li>
+      <li><code>useAuth()</code> returns <code>{ user, isAuthenticated, authReady, login, logout }</code>.</li>
+      <li><code>authReady</code> is <code>true</code> immediately when Supabase is not configured; otherwise waits for session check.</li>
+    </ul>
+  </div>
+
+  <!-- 6. API Reference -->
+  <div class="section" id="s6">
+    <h2>6. API Reference</h2>
+    <div class="callout info">
+      <span class="callout-icon">ℹ️</span>
+      <span>All endpoints except <code>GET /health</code> and <code>POST /api/auth/login</code> require <code>Authorization: Bearer &lt;token&gt;</code></span>
+    </div>
+
+    <h3>Health &amp; Auth</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Method</th><th>Path</th><th>Auth/Roles</th><th>Description</th></tr></thead>
+        <tbody>
+          <tr><td><code>GET</code></td><td><code>/health</code></td><td>None</td><td>Returns <code>{ status: "ok", timestamp }</code></td></tr>
+          <tr><td><code>POST</code></td><td><code>/api/auth/login</code></td><td>None</td><td>Body: <code>{ email, password }</code>. Returns <code>{ token, user }</code>.</td></tr>
+          <tr><td><code>POST</code></td><td><code>/api/auth/forgot-password</code></td><td>None</td><td>Send password reset email.</td></tr>
+          <tr><td><code>POST</code></td><td><code>/api/auth/reset-password</code></td><td>None</td><td>Reset password using emailed token.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Organizations (<code>/api/super/organizations</code>)</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Method</th><th>Path</th><th>Roles</th><th>Description</th></tr></thead>
+        <tbody>
+          <tr><td><code>GET</code></td><td><code>/my</code></td><td>SUPER_ADMIN, HR_ADMIN</td><td>SUPER_ADMIN: all orgs. HR_ADMIN: their org only.</td></tr>
+          <tr><td><code>GET</code></td><td><code>/</code></td><td>SUPER_ADMIN</td><td>All orgs.</td></tr>
+          <tr><td><code>POST</code></td><td><code>/</code></td><td>SUPER_ADMIN</td><td>Create org. Body: <code>{ name, slug, industry?, plan? }</code>.</td></tr>
+          <tr><td><code>PATCH</code></td><td><code>/:id</code></td><td>SUPER_ADMIN</td><td>Update org.</td></tr>
+          <tr><td><code>POST</code></td><td><code>/:id/assign-hr-admin</code></td><td>SUPER_ADMIN</td><td>Create HR admin. Body: <code>{ name, email, password }</code>. Sets <code>mustResetPassword: true</code>.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Employees (<code>/api/employees</code>)</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Method</th><th>Path</th><th>Roles</th><th>Description</th></tr></thead>
+        <tbody>
+          <tr><td><code>GET</code></td><td><code>/</code></td><td>HR_ADMIN</td><td>List. Supports <code>?status=</code>, <code>?departmentId=</code>.</td></tr>
+          <tr><td><code>GET</code></td><td><code>/:id</code></td><td>HR_ADMIN, EMPLOYEE</td><td>Single employee. EMPLOYEE can only read own.</td></tr>
+          <tr><td><code>POST</code></td><td><code>/</code></td><td>HR_ADMIN</td><td>Create employee + linked User account.</td></tr>
+          <tr><td><code>PATCH</code></td><td><code>/:id</code></td><td>HR_ADMIN</td><td>Update fields.</td></tr>
+          <tr><td><code>DELETE</code></td><td><code>/:id</code></td><td>HR_ADMIN</td><td>Soft-delete (sets status = INACTIVE or TERMINATED).</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Attendance (<code>/api/attendance</code>)</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Method</th><th>Path</th><th>Roles</th><th>Description</th></tr></thead>
+        <tbody>
+          <tr><td><code>GET</code></td><td><code>/</code></td><td>HR_ADMIN</td><td>List records. Supports <code>?employeeId=</code>, <code>?from=</code>, <code>?to=</code>.</td></tr>
+          <tr><td><code>GET</code></td><td><code>/my</code></td><td>EMPLOYEE</td><td>Own records.</td></tr>
+          <tr><td><code>GET</code></td><td><code>/my/today</code></td><td>EMPLOYEE</td><td>Today's record.</td></tr>
+          <tr><td><code>POST</code></td><td><code>/clock-in</code></td><td>EMPLOYEE</td><td>Clock in. Creates open AttendanceRecord.</td></tr>
+          <tr><td><code>POST</code></td><td><code>/clock-out</code></td><td>EMPLOYEE</td><td>Clock out. Calculates hours via ShiftCalculator.</td></tr>
+          <tr><td><code>PATCH</code></td><td><code>/:id</code></td><td>HR_ADMIN</td><td>Manual edit. Sets <code>editedByHr: true</code>.</td></tr>
+          <tr><td><code>POST</code></td><td><code>/:id/recalculate</code></td><td>HR_ADMIN</td><td>Re-run ShiftCalculator on existing record.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Leave (<code>/api/leave</code>)</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Method</th><th>Path</th><th>Roles</th><th>Description</th></tr></thead>
+        <tbody>
+          <tr><td><code>GET</code></td><td><code>/</code></td><td>HR_ADMIN</td><td>All requests. Supports <code>?status=</code>, <code>?employeeId=</code>.</td></tr>
+          <tr><td><code>GET</code></td><td><code>/my</code></td><td>EMPLOYEE</td><td>Own requests.</td></tr>
+          <tr><td><code>GET</code></td><td><code>/balance/my</code></td><td>EMPLOYEE</td><td>Policy-based balance: <code>{ pooled, totalPool, separate, unpaidDays }</code>.</td></tr>
+          <tr><td><code>POST</code></td><td><code>/</code></td><td>EMPLOYEE, HR_ADMIN</td><td>Submit. Calls <code>consumeLeave()</code> immediately. Supports file attachment.</td></tr>
+          <tr><td><code>PATCH</code></td><td><code>/:id/approve</code></td><td>HR_ADMIN</td><td>Approve. Optional body: <code>{ note }</code>.</td></tr>
+          <tr><td><code>PATCH</code></td><td><code>/:id/reject</code></td><td>HR_ADMIN</td><td>Reject + calls <code>reverseLeave()</code> if policyId is set.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Leave Policies (<code>/api/leave-policies</code>) — HR_ADMIN only</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Method</th><th>Path</th><th>Description</th></tr></thead>
+        <tbody>
+          <tr><td><code>GET</code></td><td><code>/</code></td><td>List with <code>totalAnnualDays</code> sum.</td></tr>
+          <tr><td><code>POST</code></td><td><code>/</code></td><td>Create. Body: <code>{ name, totalDays, isCasualFallback?, sortOrder? }</code>.</td></tr>
+          <tr><td><code>PUT</code></td><td><code>/:id</code></td><td>Update.</td></tr>
+          <tr><td><code>DELETE</code></td><td><code>/:id</code></td><td>Delete. Blocked (409) if any LeaveRequest references this policy.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Shifts, Departments, Job Roles</h3>
+    <p>All follow the same CRUD pattern: <code>GET /</code>, <code>POST /</code>, <code>PATCH /:id</code>, <code>DELETE /:id</code>. All require HR_ADMIN. Cannot delete the default shift or a department that still has employees.</p>
+
+    <h3>Dashboard (<code>/api/dashboard</code>)</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Method</th><th>Path</th><th>Roles</th><th>Description</th></tr></thead>
+        <tbody>
+          <tr><td><code>GET</code></td><td><code>/stats</code></td><td>HR_ADMIN, SUPER_ADMIN</td><td>Org stats. SUPER_ADMIN gets platform-wide metrics.</td></tr>
+          <tr><td><code>GET</code></td><td><code>/my-stats</code></td><td>EMPLOYEE</td><td><code>{ todayRecord, leaveBalance, pendingLeaves, latestPayroll }</code>. Timezone-aware date lookup.</td></tr>
+          <tr><td><code>GET</code></td><td><code>/audit-logs</code></td><td>HR_ADMIN, SUPER_ADMIN</td><td>Last 50 audit log entries.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Documents (<code>/api/documents</code>)</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Method</th><th>Path</th><th>Roles</th><th>Description</th></tr></thead>
+        <tbody>
+          <tr><td><code>GET</code></td><td><code>/</code></td><td>HR_ADMIN, EMPLOYEE</td><td>HR sees all. EMPLOYEE sees own + POLICIES + own REVIEWS.</td></tr>
+          <tr><td><code>POST</code></td><td><code>/</code></td><td>HR_ADMIN</td><td>Upload. Multipart: <code>file</code> field + <code>{ name, category, employeeId? }</code>.</td></tr>
+          <tr><td><code>PATCH</code></td><td><code>/:id</code></td><td>HR_ADMIN</td><td>Update metadata and/or replace file.</td></tr>
+          <tr><td><code>DELETE</code></td><td><code>/:id</code></td><td>HR_ADMIN</td><td>Delete record + storage object.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Onboarding (<code>/api/onboarding</code>) — EMPLOYEE only</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Method</th><th>Path</th><th>Description</th></tr></thead>
+        <tbody>
+          <tr><td><code>POST</code></td><td><code>/documents</code></td><td>Upload onboarding document (multipart).</td></tr>
+          <tr><td><code>DELETE</code></td><td><code>/documents/:id</code></td><td>Delete own onboarding document.</td></tr>
+          <tr><td><code>POST</code></td><td><code>/submit</code></td><td>Submit form. Sets <code>onboardingCompleted = true</code>.</td></tr>
+          <tr><td><code>POST</code></td><td><code>/repair-avatar</code></td><td>Re-detect profile photo from uploaded docs.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 7. Frontend Architecture -->
+  <div class="section" id="s7">
+    <h2>7. Frontend Architecture</h2>
+
+    <h3>Route Tree &amp; Guards</h3>
+    <pre>/login, /signup, /forgot-password, /reset-password  →  GuestOnlyRoute
+
+/ (AdminGuard → Layout)
+├── /                    →  Dashboard (HrDashboard or SuperAdmin by role)
+├── /employees, /attendance, /overtime-adjustments
+├── /documents, /leave, /analytics, /configuration
+├── /organizations       →  Organizations (SUPER_ADMIN via RoleGuard)
+└── /profile             →  HrProfile
+
+/employee (EmployeeGuard → EmployeeLayout)
+├── /employee            →  EmpDashboard
+├── /employee/attendance, /employee/leave
+├── /employee/documents, /employee/payslips, /employee/profile
+
+/onboarding (EmployeeGuard) → Onboarding</pre>
+
+    <h4>Guard logic</h4>
+    <ul>
+      <li><code>AdminGuard</code> — requires HR_ADMIN or SUPER_ADMIN; renders <code>&lt;Layout&gt;</code>.</li>
+      <li><code>EmployeeGuard</code> — requires EMPLOYEE; redirects to <code>/onboarding</code> if <code>onboardingCompleted === false</code>.</li>
+      <li><code>RoleGuard</code> — fine-grained check inside admin shell.</li>
+      <li><code>GuestOnlyRoute</code> — redirects to <code>/</code> if already authenticated.</li>
+    </ul>
+
+    <h3>Admin Sidebar Nav</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>SUPER_ADMIN sees</th><th>HR_ADMIN sees</th></tr></thead>
+        <tbody>
+          <tr><td>Dashboard</td><td>Dashboard</td></tr>
+          <tr><td>Organizations</td><td>Employees</td></tr>
+          <tr><td></td><td>Attendance</td></tr>
+          <tr><td></td><td>OT &amp; Adjustments</td></tr>
+          <tr><td></td><td>Documents</td></tr>
+          <tr><td></td><td>Leave Management</td></tr>
+          <tr><td></td><td>Analytics (Management section)</td></tr>
+          <tr><td>Settings (System)</td><td>Settings (System)</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>API Client (<code>src/lib/api.ts</code>)</h3>
+    <p>Single <code>request&lt;T&gt;(path, options)</code> function. Prepends <code>VITE_API_URL</code>, attaches Bearer token, throws on non-2xx with the backend's <code>error</code> field as the message.</p>
+    <div class="callout info">
+      <span class="callout-icon">📌</span>
+      <span>All DTO types and API namespaces (<code>attendance</code>, <code>leave</code>, <code>employees</code>, etc.) are exported from <code>api.ts</code>. Do not import DTO types from anywhere else.</span>
+    </div>
+  </div>
+
+  <!-- 8. Biometric Pipeline -->
+  <div class="section" id="s8">
+    <h2>8. Biometric Attendance Pipeline</h2>
+    <pre>ZKTeco Device  →  AttendanceLog (raw)  →  BullMQ Queue  →  AttendanceEngine  →  AttendanceRecord</pre>
+
+    <h3>Step 1 — Device Polling (<code>sync-scheduler.service.ts</code>)</h3>
+    <p>Cron runs every 10 min (<code>ATTENDANCE_SYNC_INTERVAL</code>, default <code>*/10 * * * *</code>). Queries devices where <code>status = 'ONLINE'</code> AND <code>connectionMode = 'PULL'</code>. Calls <code>ZKTecoDeviceService.connect() → getRecentAttendanceLogs() → disconnect()</code>.</p>
+
+    <h3>Step 2 — Log Normalization (<code>zkteco.device-service.ts</code>)</h3>
+    <p>Fetches last 48 h of logs. Normalizes inconsistent field names from the zkteco-js library. Filters out invalid UIDs, NaN timestamps, and years outside 2020–2030.</p>
+
+    <h3>Step 3 — Raw Log Ingestion</h3>
+    <p>Inserts into <code>AttendanceLog</code> with <code>skipDuplicates: true</code>. If new inserts OR existing unprocessed rows exist → enqueues job on <code>AttendanceSync</code> BullMQ queue.</p>
+
+    <h3>Step 4 — Worker (<code>attendance-worker.ts</code>)</h3>
+    <ul>
+      <li>Fetches all unprocessed <code>AttendanceLog</code> rows for the device.</li>
+      <li>Deduplicates by <code>(deviceUserId, timestamp)</code> within a 60-second window.</li>
+      <li><strong>Groups by <code>deviceUserId</code> only</strong> — not by UTC date. Prevents night-shift fragmentation.</li>
+      <li>Resolves <code>deviceUserId → Employee</code> via <code>DeviceUser</code> mapping table.</li>
+      <li>Calls <code>AttendanceEngine.processUserLogs()</code> per employee.</li>
+    </ul>
+
+    <h3>Step 5 — AttendanceEngine Rules</h3>
+    <ul>
+      <li><strong>Date key</strong> — non-overnight: scan within 3 h after shift end = same logical date. Overnight: post-midnight scan attributed to previous calendar day.</li>
+      <li><strong>Rule 1</strong> — Never block a clock-in. Auto-close any stale open session at <code>min(now, shiftEnd)</code> first.</li>
+      <li><strong>Rule 2</strong> — Duplicate scan within 60 s = implicit clock-out.</li>
+      <li><strong>Rule 4</strong> — Cross-midnight detection via <code>endTime &lt; startTime</code> string compare.</li>
+      <li><strong><code>editedByHr</code></strong> — records flagged true are skipped during reconciliation.</li>
+    </ul>
+
+    <h3>Step 6 — Reconciliation Cron</h3>
+    <p>Runs every 30 min (<code>ATTENDANCE_RECONCILE_INTERVAL</code>). Calls <code>AttendanceEngine.reconcileOpenSessions()</code>. Auto-closes sessions where the shift window has passed but <code>clockOut</code> is still null.</p>
+  </div>
+
+  <!-- 9. Leave Engine -->
+  <div class="section" id="s9">
+    <h2>9. Leave Engine</h2>
+
+    <h3><code>consumeLeave()</code> — called at submission (not at approval)</h3>
+    <pre>consumeLeave({ orgId, employeeId, policyId, days, performedBy })
+// Returns: { isUnpaid: boolean, warnings: string[] }</pre>
+    <ol class="steps">
+      <li>Load the requested <code>OrgLeavePolicy</code>.</li>
+      <li>Load or create <code>EmployeeLeaveBalance</code> for that policy.</li>
+      <li><strong>Separate policies</strong> (name contains "maternity" or "paternity"): deduct strictly from requested policy only. If days &gt; remaining → <code>isUnpaid = true</code>. No overflow.</li>
+      <li><strong>Pooled policies</strong> (everything else, waterfall): consume from primary, overflow to <code>isCasualFallback</code> policy. If all exhausted → <code>isUnpaid = true</code>.</li>
+      <li>All DB writes in <code>db.$transaction()</code>.</li>
+    </ol>
+
+    <h3><code>reverseLeave()</code> — called on rejection</h3>
+    <pre>reverseLeave({ orgId, employeeId, policyId, days, isUnpaid, performedBy })</pre>
+    <p>Restores balances in reverse sortOrder — casual fallback first, then primary. Symmetric with <code>consumeLeave()</code>.</p>
+
+    <h3>Balance endpoint response shape (<code>GET /api/leave/balance/my</code>)</h3>
+    <pre>{
+  pooled:   Array&lt;{ policyId, name, total, used, remaining }&gt;,
+  totalPool: number,   // sum of max(0, remaining) across pooled
+  separate: Array&lt;{ policyId, name, total, used, remaining }&gt;,
+  unpaidDays: number,  // approved unpaid leave days this period
+}</pre>
+    <p>This shape (<code>EmployeeBalanceResponse</code> in <code>api.ts</code>) is used by <code>EmpLeave.tsx</code>, <code>EmpDashboard.tsx</code>, and <code>GET /api/dashboard/my-stats</code>.</p>
+  </div>
+
+  <!-- 10. New Feature Checklist -->
+  <div class="section" id="s10">
+    <h2>10. Adding a New Feature — Checklist</h2>
+
+    <h3>Backend</h3>
+    <ol class="steps">
+      <li><strong>Schema</strong> — add model/field in <code>backend/prisma/schema.prisma</code>.</li>
+      <li><strong>Migration</strong> — remind user to run <code>npm run db:migrate</code>. Never run Prisma commands yourself.</li>
+      <li><strong>Types</strong> — add DTOs to <code>backend/src/types/index.ts</code>.</li>
+      <li><strong>Service</strong> — create <code>backend/src/services/FeatureName.ts</code> for non-trivial logic.</li>
+      <li><strong>Route</strong> — create <code>backend/src/routes/feature.ts</code>. Scope every query with <code>orgId</code>. Validate with Zod. Call <code>createAuditLog()</code> for every CUD. Wrap multi-step writes in <code>prisma.$transaction()</code>.</li>
+      <li><strong>Mount</strong> — add <code>app.use('/api/feature', featureRoutes)</code> in <code>src/index.ts</code>.</li>
+    </ol>
+
+    <h3>Frontend</h3>
+    <ol class="steps">
+      <li><strong>API client</strong> — add DTO type + endpoint function to <code>src/lib/api.ts</code>.</li>
+      <li><strong>Page component</strong> — <code>src/pages/FeatureName.tsx</code> (admin) or <code>src/pages/employee/EmpFeatureName.tsx</code>.</li>
+      <li><strong>Route</strong> — mount in <code>src/App.tsx</code> inside <code>AdminGuard</code> or <code>EmployeeGuard</code>.</li>
+      <li><strong>Nav link</strong> — add to <code>Sidebar.tsx</code> (admin) or <code>EmployeeSidebar.tsx</code> (employee).</li>
+      <li><strong>Auth</strong> — use <code>useAuth()</code> for role checks; never read localStorage directly.</li>
+    </ol>
+
+    <h3>Style Rules (enforced)</h3>
+    <ul>
+      <li>Tailwind v4 utility classes only. No new CSS files. No inline <code>style={}</code>.</li>
+      <li>Accent color: <code>teal</code>. Neutrals: <code>slate</code>.</li>
+      <li>No Redux, React Query, or Zustand. Local state = <code>useState</code>/<code>useReducer</code>.</li>
+      <li>No second API client — no axios, no second fetch wrapper.</li>
+    </ul>
+  </div>
+
+  <!-- 11. Environment Variables -->
+  <div class="section" id="s11">
+    <h2>11. Environment Variables</h2>
+
+    <h3>Backend (<code>backend/.env</code>)</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Variable</th><th>Required</th><th>Description</th></tr></thead>
+        <tbody>
+          <tr><td><code>DATABASE_URL</code></td><td>Yes</td><td>Supabase Transaction pooler (port 6543). Used by Prisma at runtime.</td></tr>
+          <tr><td><code>DIRECT_URL</code></td><td>Yes</td><td>Supabase Direct connection (port 5432). Used for migrations.</td></tr>
+          <tr><td><code>JWT_SECRET</code></td><td>Yes</td><td>Signs/verifies custom JWTs. Generate: <code>openssl rand -hex 64</code>.</td></tr>
+          <tr><td><code>JWT_EXPIRES_IN</code></td><td>No</td><td>Token TTL. Default: <code>"7d"</code>.</td></tr>
+          <tr><td><code>SUPABASE_JWT_SECRET</code></td><td>No</td><td>Verifies Supabase tokens in-process. Preferred over REST fallback.</td></tr>
+          <tr><td><code>SUPABASE_URL</code></td><td>No</td><td>Supabase project URL. REST fallback + storage client.</td></tr>
+          <tr><td><code>SUPABASE_ANON_KEY</code></td><td>No</td><td>Supabase anon key. Used with <code>SUPABASE_URL</code>.</td></tr>
+          <tr><td><code>SUPABASE_SERVICE_ROLE_KEY</code></td><td>No</td><td>Admin operations (storage, upsertSupabaseAuthUser).</td></tr>
+          <tr><td><code>SUPABASE_STORAGE_BUCKET</code></td><td>No</td><td>Default: <code>"TeamOps"</code>.</td></tr>
+          <tr><td><code>PORT</code></td><td>No</td><td>Default: <code>4000</code>. Auto-increments up to 30 times on EADDRINUSE.</td></tr>
+          <tr><td><code>FRONTEND_URL</code></td><td>No</td><td>CORS origin. Default: <code>http://localhost:5173</code>.</td></tr>
+          <tr><td><code>SMTP_HOST / USER / PASS / FROM</code></td><td>No</td><td>Omit all SMTP_* vars for console-only dev mode.</td></tr>
+          <tr><td><code>ATTENDANCE_SYNC_INTERVAL</code></td><td>No</td><td>Cron for device polling. Default: <code>*/10 * * * *</code>.</td></tr>
+          <tr><td><code>ATTENDANCE_RECONCILE_INTERVAL</code></td><td>No</td><td>Cron for open session auto-close. Default: <code>*/30 * * * *</code>.</td></tr>
+          <tr><td><code>AUTO_START_SCHEDULER</code></td><td>No</td><td>Set <code>"true"</code> to start <code>SyncSchedulerService</code> on boot.</td></tr>
+          <tr><td><code>REDIS_URL</code></td><td>Yes*</td><td>BullMQ Redis connection. (* required if using the queue).</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Frontend (<code>frontend/.env</code>)</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Variable</th><th>Required</th><th>Description</th></tr></thead>
+        <tbody>
+          <tr><td><code>VITE_API_URL</code></td><td>Yes</td><td>Backend base URL, e.g. <code>http://localhost:4000</code>. No trailing slash.</td></tr>
+          <tr><td><code>VITE_SUPABASE_URL</code></td><td>No</td><td>Supabase project URL (for Supabase Auth SSO).</td></tr>
+          <tr><td><code>VITE_SUPABASE_ANON_KEY</code></td><td>No</td><td>Supabase anon key (for Supabase Auth SSO).</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 12. Known Gotchas -->
+  <div class="section" id="s12">
+    <h2>12. Known Gotchas &amp; Decisions</h2>
+
+    <h3><code>prisma as any</code> for OrgLeavePolicy and EmployeeLeaveBalance</h3>
+    <p>These models exist in <code>schema.prisma</code> but are not in the generated Prisma client types (generation ran against an older schema). Access them via:</p>
+    <pre>const db = prisma as any;
+await db.orgLeavePolicy.findMany(...);
+await db.employeeLeaveBalance.findMany(...);</pre>
+    <p>Pattern established in <code>leave.ts</code>, <code>leave-policies.ts</code>, <code>dashboard.ts</code>. Removable after <code>npm run db:generate</code>.</p>
+
+    <h3>Port auto-increment</h3>
+    <p><code>listenOnAvailablePort()</code> tries up to 30 ports. If backend binds to a port other than 4000, update <code>VITE_API_URL</code> on the frontend or API calls fail silently.</p>
+
+    <h3>SUPER_ADMIN has null orgId</h3>
+    <p><code>serializeUser()</code> explicitly sets <code>orgId = null</code> for SUPER_ADMIN. Route handlers that do <code>req.user.orgId!</code> will throw if called by SUPER_ADMIN without an org-scoped guard. Always check role first.</p>
+
+    <h3>Leave balance deducted at submission, not approval</h3>
+    <p><code>consumeLeave()</code> runs at <code>POST /api/leave</code> (status = PENDING). Balance is consumed before HR approves. Rejection calls <code>reverseLeave()</code> to restore it. A PENDING request holds the balance.</p>
+
+    <h3>Tailwind v4 — no config file</h3>
+    <p><code>tailwind.config.js</code> must not be created. All theme customization lives in <code>frontend/src/index.css</code> using Tailwind v4 <code>@theme</code> blocks.</p>
+
+    <h3>Employee nav locks on incomplete onboarding</h3>
+    <p><code>EmployeeSidebar.tsx</code> wraps all nav links in <code>pointer-events-none opacity-35</code> when <code>user.onboardingCompleted === false</code>. Only <code>/employee/onboarding</code> is functional. Once submit succeeds, backend sets <code>onboardingCompleted = true</code>.</p>
+
+    <h3>Duplicate scan threshold = auto-close threshold = 60 seconds</h3>
+    <p>Same 60-second window governs two distinct rules: Rule 2 (double-scan = implicit clock-out) and auto-close on new session arrival. Same constant, different behaviors.</p>
+
+    <h3>Legacy LeaveBalance table</h3>
+    <p><code>LeaveBalance</code> model still exists and may have rows. No longer used by the leave engine. <code>GET /api/leave/balances</code> still reads it for legacy display. Do not write to it from new code.</p>
+
+    <h3><code>findFirst</code> instead of <code>findUnique</code> for AttendanceRecord</h3>
+    <p>The composite key <code>(orgId, employeeId, date)</code> doesn't have a guaranteed unique constraint in all query contexts. Cross-midnight open sessions also mean an employee can have a record for the previous logical date still "open". <code>findFirst</code> ordered by <code>clockIn desc</code> returns the most recent safely.</p>
+  </div>
+
+</div>
+</body>
+</html>

@@ -549,6 +549,7 @@ export interface LeaveRequestSummary {
     | "SICK_LEAVE"
     | "PERSONAL_LEAVE"
     | "MATERNITY_PATERNITY";
+  policyId?: string | null;
   startDate: string;
   endDate: string;
   days: number;
@@ -556,6 +557,7 @@ export interface LeaveRequestSummary {
   attachmentUrl?: string | null;
   attachmentPath?: string | null;
   status: "PENDING" | "APPROVED" | "REJECTED";
+  isUnpaid?: boolean;
   reviewedBy?: string | null;
   reviewNote?: string | null;
   createdAt?: string;

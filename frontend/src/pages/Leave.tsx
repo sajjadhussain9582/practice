@@ -39,6 +39,7 @@ type LeaveRow = {
   reviewNote: string | null;
   attachmentUrl: string | null;
   status: "Approved" | "Pending" | "Rejected";
+  isUnpaid: boolean;
 };
 
 function avatarInitials(name: string, avatar?: string | null) {
@@ -112,6 +113,7 @@ export default function Leave() {
           reviewNote: request.reviewNote ?? null,
           attachmentUrl: request.attachmentUrl ?? null,
           status: leaveStatusLabel(request.status),
+          isUnpaid: request.isUnpaid ?? false,
         })),
       );
 
@@ -215,6 +217,7 @@ export default function Leave() {
         note.length > 0 ? note : undefined,
       );
       await loadLeaveData();
+      toast("Leave request rejected.", "success");
       setRejectingRequest(null);
       setRejectNote("");
     } catch (err) {
@@ -411,7 +414,12 @@ export default function Leave() {
                       {request.startDate} - {request.endDate}
                     </td>
                     <td className="px-5 py-3.5 text-slate-700 text-sm font-medium">
-                      {request.days}
+                      <span>{request.days}</span>
+                      {request.isUnpaid && (
+                        <span className="ml-1.5 inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold bg-amber-100 text-amber-700">
+                          unpaid
+                        </span>
+                      )}
                     </td>
                     <td className="px-5 py-3.5 text-slate-500 text-sm max-w-55 truncate">
                       {request.reason}
@@ -542,6 +550,9 @@ export default function Leave() {
         <div className="space-y-4">
           <div className="rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-xs text-teal-700">
             This action will mark the request as approved.
+          </div>
+          <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700">
+            If this employee's remaining leave balance is insufficient, any excess days will be marked as unpaid and may affect their net pay.
           </div>
           <div>
             <p className="text-sm text-slate-700 font-medium">

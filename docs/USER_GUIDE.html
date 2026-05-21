@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>TeamOps — How to Use the System</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 15px;
+    line-height: 1.75;
+    color: #1e293b;
+    background: #f8fafc;
+  }
+
+  .page {
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 48px 32px 80px;
+  }
+
+  /* ── Header ── */
+  .doc-header {
+    border-bottom: 2px solid #0d9488;
+    padding-bottom: 24px;
+    margin-bottom: 40px;
+  }
+  .doc-badge {
+    display: inline-block;
+    background: #f0fdfa;
+    border: 1px solid #99f6e4;
+    color: #0d9488;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    padding: 2px 8px;
+    border-radius: 4px;
+    margin-bottom: 10px;
+  }
+  .doc-header h1 {
+    font-size: 26px;
+    font-weight: 700;
+    color: #0f172a;
+    letter-spacing: -0.3px;
+  }
+  .doc-header p {
+    margin-top: 8px;
+    color: #64748b;
+    font-size: 14px;
+    max-width: 600px;
+  }
+
+  /* ── TOC ── */
+  .toc {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 24px 28px;
+    margin-bottom: 40px;
+  }
+  .toc h2 {
+    font-size: 13px;
+    font-weight: 600;
+    color: #64748b;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    margin-bottom: 14px;
+  }
+  .toc ol {
+    padding-left: 18px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 24px;
+  }
+  .toc li { font-size: 14px; }
+  .toc a { color: #0d9488; text-decoration: none; }
+  .toc a:hover { text-decoration: underline; }
+
+  /* ── Section cards ── */
+  .section {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 32px 36px;
+    margin-bottom: 28px;
+  }
+
+  /* ── Headings ── */
+  h2.section-title {
+    font-size: 20px;
+    font-weight: 700;
+    color: #0d9488;
+    margin-bottom: 16px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid #e2e8f0;
+  }
+  h3.subsection-title {
+    font-size: 16px;
+    font-weight: 600;
+    color: #0f172a;
+    margin: 24px 0 10px;
+  }
+  h3.subsection-title:first-child { margin-top: 0; }
+
+  /* ── Role cards ── */
+  .role-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 16px;
+    margin-top: 8px;
+  }
+  .role-card {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 18px 20px;
+  }
+  .role-card .role-icon { font-size: 22px; margin-bottom: 6px; }
+  .role-card .role-name { font-size: 14px; font-weight: 600; color: #0f172a; margin-bottom: 4px; }
+  .role-card p { font-size: 13.5px; color: #475569; }
+
+  /* ── Steps ── */
+  .steps { list-style: none; padding: 0; margin: 10px 0; }
+  .steps li {
+    display: flex;
+    gap: 14px;
+    align-items: flex-start;
+    margin-bottom: 14px;
+  }
+  .step-num {
+    flex-shrink: 0;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: #0d9488;
+    color: #fff;
+    font-size: 13px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 2px;
+  }
+  .steps li p { margin: 0; font-size: 14.5px; }
+  .steps li strong { color: #0f172a; }
+
+  /* ── Feature label ── */
+  .feature-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: #0d9488;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    margin-bottom: 2px;
+  }
+
+  /* ── Bullet lists ── */
+  ul.guide-list {
+    list-style: none;
+    padding: 0;
+    margin: 8px 0 0;
+  }
+  ul.guide-list li {
+    padding: 5px 0 5px 18px;
+    position: relative;
+    font-size: 14.5px;
+    color: #334155;
+  }
+  ul.guide-list li::before {
+    content: "–";
+    position: absolute;
+    left: 0;
+    color: #94a3b8;
+  }
+
+  /* ── Status pills ── */
+  .status-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 10px;
+    margin: 12px 0;
+  }
+  .status-item {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-size: 13.5px;
+  }
+  .status-item .s-label { font-weight: 600; color: #0f172a; }
+  .status-item .s-desc { color: #64748b; font-size: 13px; }
+
+  /* ── Callout boxes ── */
+  .callout {
+    border-radius: 8px;
+    padding: 14px 18px;
+    margin: 16px 0;
+    font-size: 14px;
+  }
+  .callout-info {
+    background: #f0fdfa;
+    border-left: 3px solid #0d9488;
+    color: #134e4a;
+  }
+  .callout-warn {
+    background: #fffbeb;
+    border-left: 3px solid #f59e0b;
+    color: #78350f;
+  }
+  .callout strong { color: inherit; font-weight: 600; }
+
+  /* ── Divider ── */
+  .divider {
+    border: none;
+    border-top: 1px solid #e2e8f0;
+    margin: 28px 0;
+  }
+
+  /* ── FAQ ── */
+  .faq-item {
+    border-bottom: 1px solid #f1f5f9;
+    padding: 16px 0;
+  }
+  .faq-item:last-child { border-bottom: none; padding-bottom: 0; }
+  .faq-q {
+    font-weight: 600;
+    font-size: 15px;
+    color: #0f172a;
+    margin-bottom: 6px;
+  }
+  .faq-a {
+    font-size: 14.5px;
+    color: #475569;
+    line-height: 1.7;
+  }
+
+  /* ── Leave bank ── */
+  .leave-concept {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 18px 20px;
+    margin-bottom: 16px;
+  }
+  .leave-concept .lc-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: #0f172a;
+    margin-bottom: 6px;
+  }
+  .leave-concept p { font-size: 14px; color: #475569; }
+
+  /* ── Footer ── */
+  footer {
+    text-align: center;
+    font-size: 12px;
+    color: #94a3b8;
+    margin-top: 48px;
+    padding-top: 24px;
+    border-top: 1px solid #e2e8f0;
+  }
+
+  @media (max-width: 640px) {
+    .page { padding: 28px 16px 60px; }
+    .section { padding: 24px 20px; }
+    .toc ol { grid-template-columns: 1fr; }
+    .role-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <!-- Header -->
+  <div class="doc-header">
+    <div class="doc-badge">User Guide</div>
+    <h1>TeamOps — How to Use the System</h1>
+    <p>A plain-English guide for HR Managers and Employees. No technical knowledge needed — just keep reading and you'll be up and running in no time. 😊</p>
+  </div>
+
+  <!-- TOC -->
+  <div class="toc">
+    <h2>Contents</h2>
+    <ol>
+      <li><a href="#who-uses">Who Uses This System</a></li>
+      <li><a href="#login">How to Log In</a></li>
+      <li><a href="#hr-dashboard">HR — Dashboard</a></li>
+      <li><a href="#hr-employees">HR — Employees</a></li>
+      <li><a href="#hr-attendance">HR — Attendance</a></li>
+      <li><a href="#hr-ot">HR — OT &amp; Adjustments</a></li>
+      <li><a href="#hr-leave">HR — Leave Management</a></li>
+      <li><a href="#hr-payroll">HR — Payroll</a></li>
+      <li><a href="#hr-documents">HR — Documents</a></li>
+      <li><a href="#hr-analytics">HR — Analytics</a></li>
+      <li><a href="#hr-settings">HR — Settings</a></li>
+      <li><a href="#hr-history">HR — Employee History</a></li>
+      <li><a href="#emp-dashboard">Employee — My Dashboard</a></li>
+      <li><a href="#emp-attendance">Employee — My Attendance</a></li>
+      <li><a href="#emp-leave">Employee — My Leave</a></li>
+      <li><a href="#emp-payslips">Employee — My Payslips</a></li>
+      <li><a href="#emp-documents">Employee — My Documents</a></li>
+      <li><a href="#emp-profile">Employee — My Profile</a></li>
+      <li><a href="#onboarding">Onboarding (First-Time)</a></li>
+      <li><a href="#leave-bank">Understanding Your Leave Bank</a></li>
+      <li><a href="#faq">Common Questions</a></li>
+    </ol>
+  </div>
+
+  <!-- Who Uses This System -->
+  <div class="section" id="who-uses">
+    <h2 class="section-title">Who Uses This System</h2>
+    <p style="margin-bottom:18px; color:#475569; font-size:14.5px;">TeamOps has three types of users, and each one sees a different part of the app.</p>
+    <div class="role-grid">
+      <div class="role-card">
+        <div class="role-icon">🌐</div>
+        <div class="role-name">Platform Owner (Super Admin)</div>
+        <p>Manages the entire TeamOps platform. Creates new companies, sets up HR Managers, and has a bird's-eye view across all organizations. Does not manage individual employees.</p>
+      </div>
+      <div class="role-card">
+        <div class="role-icon">🏢</div>
+        <div class="role-name">HR Manager (HR Admin)</div>
+        <p>Manages one company's workforce — approves leave, tracks attendance, handles payroll records, and uploads documents. Almost everything in the HR section of this guide applies to this role.</p>
+      </div>
+      <div class="role-card">
+        <div class="role-icon">👤</div>
+        <div class="role-name">Employee</div>
+        <p>A regular staff member who can only see their own information — attendance, leave, payslips, documents. Cannot see other employees' data. Skip to the Employee Guide section if this is you.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- How to Log In -->
+  <div class="section" id="login">
+    <h2 class="section-title">How to Log In</h2>
+    <ol class="steps">
+      <li>
+        <div class="step-num">1</div>
+        <p><strong>Open the app.</strong> Go to the web address your company gave you. You will see the TeamOps login page with a "Welcome Back!" message.</p>
+      </li>
+      <li>
+        <div class="step-num">2</div>
+        <p><strong>Enter your email and password.</strong> Type in the email address that was set up for you, along with your password. If you're logging in for the first time, your HR Manager will have given you a temporary password. Click <strong>Sign in</strong>.</p>
+      </li>
+      <li>
+        <div class="step-num">3</div>
+        <p><strong>What happens next depends on who you are.</strong> Employees go straight to their personal dashboard (or to onboarding if it's their first login). HR Managers see a screen to select their organization. The Platform Owner goes straight to the platform-wide dashboard.</p>
+      </li>
+    </ol>
+    <div class="callout callout-info" style="margin-top:8px;">
+      <strong>Forgot your password?</strong> On the login page, click <strong>Forgot your password?</strong> and enter your email. You'll receive a reset link — click it, choose a new password, and you're back in.
+    </div>
+  </div>
+
+  <!-- ══════════════ HR GUIDE ══════════════ -->
+
+  <div class="section" id="hr-dashboard">
+    <h2 class="section-title">📊 HR — Dashboard</h2>
+    <p style="font-size:14px;color:#64748b;margin-bottom:14px;">Your home base — a quick snapshot of everything going on right now.</p>
+    <ul class="guide-list">
+      <li>See how many employees you have in total, and how many are active right now.</li>
+      <li>See how many employees are present at the office today.</li>
+      <li>See how many leave requests are waiting for your review.</li>
+      <li>View a chart showing how many people are in each department.</li>
+      <li>Quickly approve or reject leave requests right from this page — no need to go elsewhere.</li>
+      <li>See a list of recent activity, like document uploads or actions taken on employee accounts.</li>
+    </ul>
+    <div class="callout callout-info" style="margin-top:14px;">
+      <strong>Good to know:</strong> The leave requests shown here are a quick shortcut. For the full list with all filters and details, use the Leave Management page in the menu.
+    </div>
+  </div>
+
+  <div class="section" id="hr-employees">
+    <h2 class="section-title">👥 HR — Employees</h2>
+    <p style="font-size:14px;color:#64748b;margin-bottom:14px;">Your complete list of everyone in your organization.</p>
+    <ul class="guide-list">
+      <li>Search for any employee by name or email address.</li>
+      <li>Filter the list to show only people from a specific department.</li>
+      <li>Click <strong>Add Employee</strong> to bring a new person into the system — enter their name, email, department, job title, and work shift.</li>
+      <li>Click the three-dot menu (⋯) next to any employee to <strong>View</strong>, <strong>Edit</strong>, <strong>View Record</strong>, or <strong>Delete</strong> their account.</li>
+      <li>Edit an employee's department, job title, phone, location, shift, or status. Reset their password if they get locked out.</li>
+      <li>Upload or change a profile photo using the camera icon when editing.</li>
+    </ul>
+    <div class="callout callout-info" style="margin-top:14px;">
+      <strong>Good to know:</strong> When adding a new employee, check "Create login account" to let the system create a password for them. You can type one yourself or click <strong>Auto-generate</strong> for a strong random password. The employee will be prompted to change it on first login.
+    </div>
+  </div>
+
+  <div class="section" id="hr-attendance">
+    <h2 class="section-title">⏱ HR — Attendance</h2>
+    <p style="font-size:14px;color:#64748b;margin-bottom:14px;">Attendance records for every employee — who clocked in, who was late, who was absent.</p>
+    <ul class="guide-list">
+      <li>See records grouped by employee, with a summary of days present, late, absent, or on half day.</li>
+      <li>Filter by date range to look at a specific week or month.</li>
+      <li>Filter by status — show only late records, only absent records, etc.</li>
+      <li>Search for a specific employee by name.</li>
+      <li>Click the edit (pencil) icon on any record to manually correct a clock-in or clock-out time.</li>
+      <li>Click an employee's name to go to their full individual history.</li>
+    </ul>
+
+    <h3 class="subsection-title">What the status labels mean</h3>
+    <div class="status-grid">
+      <div class="status-item">
+        <div class="s-label">🟢 Present</div>
+        <div class="s-desc">Clocked in and worked a full day.</div>
+      </div>
+      <div class="status-item">
+        <div class="s-label">🟡 Late</div>
+        <div class="s-desc">Clocked in after the grace period for their shift.</div>
+      </div>
+      <div class="status-item">
+        <div class="s-label">🔵 Half Day</div>
+        <div class="s-desc">Worked less than the full-day threshold (usually 4 hours).</div>
+      </div>
+      <div class="status-item">
+        <div class="s-label">🔴 Absent</div>
+        <div class="s-desc">No attendance recorded for that day.</div>
+      </div>
+      <div class="status-item">
+        <div class="s-label">📋 On Leave</div>
+        <div class="s-desc">Employee had approved leave for that day.</div>
+      </div>
+    </div>
+
+    <div class="callout callout-info">
+      <strong>Good to know:</strong> Attendance is usually captured automatically through biometric devices. The system checks those devices regularly and updates records on its own. Manual edits are for fixing mistakes, not routine use.
+    </div>
+  </div>
+
+  <div class="section" id="hr-ot">
+    <h2 class="section-title">⏰ HR — OT &amp; Adjustments</h2>
+    <p style="font-size:14px;color:#64748b;margin-bottom:14px;">Manually add, edit, or adjust attendance records — particularly for overtime and situations the biometric device couldn't capture.</p>
+    <ul class="guide-list">
+      <li>View all attendance records across employees.</li>
+      <li>Add a completely manual attendance entry for any employee and any date — for example, if someone worked from home.</li>
+      <li>Edit the clock-in time, clock-out time, or status on any existing record.</li>
+      <li>Add an overtime note to explain why extra hours were worked.</li>
+    </ul>
+    <div class="callout callout-info" style="margin-top:14px;">
+      <strong>Good to know:</strong> Any record you manually edit gets marked so the automatic reconciliation system won't overwrite it.
+    </div>
+  </div>
+
+  <div class="section" id="hr-leave">
+    <h2 class="section-title">🌴 HR — Leave Management</h2>
+    <p style="font-size:14px;color:#64748b;margin-bottom:14px;">All leave requests from all employees — approve or reject them here.</p>
+    <ul class="guide-list">
+      <li>See a list of all leave requests with the employee's name, leave type, dates, number of days, and status.</li>
+      <li>Filter by status: Pending, Approved, or Rejected.</li>
+      <li>Search for a specific employee's requests.</li>
+      <li>Click <strong>Approve</strong> — a popup confirms the action. You can optionally add a note.</li>
+      <li>Click <strong>Reject</strong> — same popup — you can add a reason for the rejection.</li>
+      <li>See which requests have a supporting document attached (look for the 📎 paperclip icon).</li>
+      <li>See a yellow "unpaid" tag on any leave days that won't be paid because the employee used up their balance.</li>
+    </ul>
+    <div class="callout callout-info" style="margin-top:14px;">
+      <strong>Good to know:</strong> When you approve a request, no extra deduction happens — the days were already taken from the employee's balance when they submitted. When you reject a request, the system automatically gives the days back.
+    </div>
+  </div>
+
+  <div class="section" id="hr-payroll">
+    <h2 class="section-title">💰 HR — Payroll</h2>
+    <p style="font-size:14px;color:#64748b;margin-bottom:14px;">Manage payroll records for your employees.</p>
+    <ul class="guide-list">
+      <li>See payroll records organized by month.</li>
+      <li>Switch between months using a dropdown to look at past pay periods.</li>
+      <li>See each employee's base salary, overtime pay, deductions, tax, and final net pay.</li>
+      <li>See the status of each record — Processed, Pending, or Failed.</li>
+      <li>View summary totals for the month.</li>
+    </ul>
+  </div>
+
+  <div class="section" id="hr-documents">
+    <h2 class="section-title">📁 HR — Documents</h2>
+    <p style="font-size:14px;color:#64748b;margin-bottom:14px;">The central place for storing all important files related to your organization and its employees.</p>
+    <ul class="guide-list">
+      <li>See all uploaded documents across your organization.</li>
+      <li>Filter by category: Contracts, Tax Forms, Identity, Legal, Reviews, or Policies.</li>
+      <li>Search for a document by name or the employee it belongs to.</li>
+      <li>Click <strong>Upload Document</strong> — choose the file, give it a name, pick a category, and optionally link it to a specific employee.</li>
+      <li>Download any document by clicking the download button.</li>
+      <li>Edit a document's name, category, or assigned employee, or replace the file with a newer version.</li>
+      <li>Delete documents that are no longer needed.</li>
+    </ul>
+    <div class="callout callout-info" style="margin-top:14px;">
+      <strong>Good to know:</strong> Documents in the <strong>Policies</strong> category are visible to all employees in the Employee Portal — great for handbooks or announcements. Documents linked to a specific employee (like a contract) are only visible to that employee and HR.
+    </div>
+  </div>
+
+  <div class="section" id="hr-analytics">
+    <h2 class="section-title">📈 HR — Analytics</h2>
+    <p style="font-size:14px;color:#64748b;margin-bottom:14px;">A deeper look at patterns and trends across your organization.</p>
+    <ul class="guide-list">
+      <li>See a bar chart showing how many employees are in each department.</li>
+      <li>See a chart showing leave requests over the past several months, broken down by leave type.</li>
+      <li>See a pie chart showing the breakdown of leave types across your org.</li>
+      <li>View the <strong>Needs Attention</strong> list — employees who may need a check-in based on patterns like frequent absences or late arrivals.</li>
+    </ul>
+    <div class="callout callout-info" style="margin-top:14px;">
+      <strong>Good to know:</strong> The "Needs Attention" section is not a disciplinary tool — it's a helpful signal so nothing slips through the cracks. A high signal score means the system noticed some patterns worth a look.
+    </div>
+  </div>
+
+  <div class="section" id="hr-settings">
+    <h2 class="section-title">⚙️ HR — Settings (Configuration)</h2>
+    <p style="font-size:14px;color:#64748b;margin-bottom:14px;">Set up the building blocks of your organization — shifts, departments, job titles, and leave rules. This page has four tabs.</p>
+
+    <h3 class="subsection-title">Shifts tab</h3>
+    <ul class="guide-list">
+      <li>Create different shift schedules (for example, a morning shift and a night shift).</li>
+      <li>Set the start time, end time, grace period (how many minutes late is still okay), and timezone.</li>
+      <li>Set a break policy — no break, a fixed number of minutes, a fixed time window, or a flexible break.</li>
+      <li>Mark one shift as the <strong>Default</strong> — this applies to any employee who isn't assigned a specific shift.</li>
+      <li>You cannot delete the default shift. Make another shift the default first, then delete the old one.</li>
+    </ul>
+
+    <h3 class="subsection-title">Departments tab</h3>
+    <ul class="guide-list">
+      <li>Add, rename, or remove departments in your organization.</li>
+      <li>See how many employees are in each department.</li>
+    </ul>
+
+    <h3 class="subsection-title">Job Roles tab</h3>
+    <ul class="guide-list">
+      <li>Add, rename, or remove job titles (like "Accountant", "Software Engineer", "Sales Executive").</li>
+    </ul>
+
+    <h3 class="subsection-title">Leave Policies tab</h3>
+    <ul class="guide-list">
+      <li>Create leave types for your organization (like "Annual Leave", "Sick Leave", "Casual Leave").</li>
+      <li>Set how many days each policy gives per year.</li>
+      <li>Mark one policy as the <strong>Casual Fallback</strong> — this is the overflow bucket (explained in the Leave Bank section below).</li>
+      <li>The order matters — the policy listed first gets used up first when an employee applies for leave.</li>
+    </ul>
+  </div>
+
+  <div class="section" id="hr-history">
+    <h2 class="section-title">📋 HR — Employee History</h2>
+    <p style="font-size:14px;color:#64748b;margin-bottom:14px;">Opens when you click <strong>View Record</strong> on any employee in the Employees list. A complete file for one person.</p>
+    <ul class="guide-list">
+      <li><strong>Monthly Summary</strong> — a month-by-month overview of days present, late, absent, or on leave.</li>
+      <li><strong>Attendance</strong> — every individual clock-in and clock-out record.</li>
+      <li><strong>Leave</strong> — all of this employee's leave requests and their statuses.</li>
+      <li><strong>Payroll</strong> — their payslip history.</li>
+      <li><strong>Documents</strong> — files that belong specifically to this employee.</li>
+      <li><strong>Profile</strong> — all personal details including contact info, emergency contact, education history, previous employment, and more.</li>
+    </ul>
+    <div class="callout callout-info" style="margin-top:14px;">
+      Click <strong>Print PDF</strong> to generate a printable report of the employee's full profile — useful for HR files.
+    </div>
+  </div>
+
+  <!-- ══════════════ EMPLOYEE GUIDE ══════════════ -->
+
+  <div class="section" id="emp-dashboard">
+    <h2 class="section-title">🏠 Employee — My Dashboard</h2>
+    <p style="font-size:14px;color:#64748b;margin-bottom:14px;">Your personal home page — a quick summary of your day.</p>
+    <ul class="guide-list">
+      <li><strong>Today's Status</strong> — whether you're currently clocked in, what time you clocked out, or if you haven't clocked in yet today.</li>
+      <li><strong>Leave Pool</strong> — how many leave days you have left, with a breakdown by leave type (for example, "Annual Leave: 14 · Sick Leave: 7").</li>
+      <li><strong>Net Pay</strong> — your most recent payslip amount.</li>
+      <li><strong>Pending Leaves</strong> — how many leave requests are still waiting for HR's decision.</li>
+      <li>A <strong>Clock In / Clock Out</strong> button to mark your attendance without a physical device.</li>
+      <li>Your profile card showing your name, department, and location.</li>
+      <li>A <strong>Recent Activity</strong> section showing your latest leave requests and payroll updates.</li>
+    </ul>
+    <div class="callout callout-warn" style="margin-top:14px;">
+      If you have approved unpaid leave days, a yellow warning banner will appear at the top of your dashboard reminding you that those days may affect your next paycheck.
+    </div>
+    <div class="callout callout-info">
+      If you clock in while you have approved leave for that day, the system records it as emergency attendance. Your leave quota won't be changed.
+    </div>
+  </div>
+
+  <div class="section" id="emp-attendance">
+    <h2 class="section-title">🕐 Employee — My Attendance</h2>
+    <p style="font-size:14px;color:#64748b;margin-bottom:14px;">A complete record of every day you've worked.</p>
+    <ul class="guide-list">
+      <li>See a summary of how many days you were present, late, on a half day, or absent for the current month.</li>
+      <li>Switch to a <strong>Detailed</strong> view for the exact clock-in and clock-out time for each day, along with hours worked.</li>
+      <li>A live <strong>timer</strong> shows how long you've been working today while you're clocked in. Pause it for breaks and resume when you return.</li>
+      <li>Click the clock-out button at the top when you're ready to end your day.</li>
+    </ul>
+    <h3 class="subsection-title">Status labels</h3>
+    <div class="status-grid">
+      <div class="status-item"><div class="s-label">✅ Present</div><div class="s-desc">You worked a full day.</div></div>
+      <div class="status-item"><div class="s-label">⚠️ Late</div><div class="s-desc">You arrived after the grace window for your shift.</div></div>
+      <div class="status-item"><div class="s-label">🔵 Half Day</div><div class="s-desc">You worked less than the full day threshold.</div></div>
+      <div class="status-item"><div class="s-label">❌ Absent</div><div class="s-desc">No attendance recorded.</div></div>
+      <div class="status-item"><div class="s-label">📋 On Leave</div><div class="s-desc">You had approved leave this day.</div></div>
+    </div>
+  </div>
+
+  <div class="section" id="emp-leave">
+    <h2 class="section-title">🌴 Employee — My Leave</h2>
+    <p style="font-size:14px;color:#64748b;margin-bottom:14px;">Apply for time off and track your leave requests.</p>
+    <p style="font-size:14px;color:#334155;margin-bottom:14px;">At the top you'll see coloured progress bars for each leave type — they show how many days you've used and how many you still have left. Below that is a list of all your past and current leave requests with their status.</p>
+
+    <h3 class="subsection-title">How to apply for leave</h3>
+    <ol class="steps">
+      <li><div class="step-num">1</div><p>Click the <strong>New Request</strong> button.</p></li>
+      <li><div class="step-num">2</div><p>Choose the <strong>Leave Type</strong> from the dropdown. It will show how many days you have remaining for each type.</p></li>
+      <li><div class="step-num">3</div><p>Pick your <strong>Start Date</strong> and <strong>End Date</strong>.</p></li>
+      <li><div class="step-num">4</div><p>Optionally write a <strong>Reason</strong> and attach a supporting document (like a medical certificate) using the attachment button.</p></li>
+      <li><div class="step-num">5</div><p>Click <strong>Submit Request</strong>.</p></li>
+    </ol>
+
+    <div class="callout callout-warn" style="margin-top:4px;">
+      <strong>What the warning message means:</strong> If you pick dates that go beyond what you have left, the system will show a message like "You have 3 days remaining — 2 of 5 days requested will be unpaid." This means if HR approves the request, those extra days will not be paid. See the <a href="#leave-bank" style="color:#92400e;">Understanding Your Leave Bank</a> section for a full explanation.
+    </div>
+    <div class="callout callout-info">
+      <strong>Good to know:</strong> You cannot apply for dates that overlap with a leave request you've already submitted, or for dates that have already passed.
+    </div>
+  </div>
+
+  <div class="section" id="emp-payslips">
+    <h2 class="section-title">💵 Employee — My Payslips</h2>
+    <p style="font-size:14px;color:#64748b;margin-bottom:14px;">A record of your monthly pay.</p>
+    <ul class="guide-list">
+      <li><strong>Base Salary</strong> — your regular pay.</li>
+      <li><strong>Overtime</strong> — any extra pay for hours worked beyond your shift.</li>
+      <li><strong>Deductions</strong> — anything taken off (like absences or adjustments).</li>
+      <li><strong>Tax</strong> — the amount deducted for tax.</li>
+      <li><strong>Net Pay</strong> — the final amount you actually receive.</li>
+    </ul>
+    <p style="font-size:14px;color:#475569;margin-top:12px;">Click the <strong>Download</strong> button next to any month to save a copy.</p>
+  </div>
+
+  <div class="section" id="emp-documents">
+    <h2 class="section-title">📂 Employee — My Documents</h2>
+    <p style="font-size:14px;color:#64748b;margin-bottom:14px;">All the documents that belong to you, or that your company has shared with everyone.</p>
+    <ul class="guide-list">
+      <li>Documents uploaded by HR specifically for you (contracts, reviews, etc.).</li>
+      <li>Company-wide documents in the <strong>Policies</strong> category — like the employee handbook, HR policies, or announcements.</li>
+      <li>Your own uploaded documents (if any).</li>
+    </ul>
+    <h3 class="subsection-title" style="margin-top:16px;">What you can do</h3>
+    <ul class="guide-list">
+      <li>Search for any document by name.</li>
+      <li>Filter by category.</li>
+      <li><strong>Download</strong> any document to your device.</li>
+      <li><strong>Upload</strong> your own documents in Identity, Tax Forms, or Legal categories — useful for submitting certificates to HR.</li>
+    </ul>
+  </div>
+
+  <div class="section" id="emp-profile">
+    <h2 class="section-title">👤 Employee — My Profile</h2>
+    <p style="font-size:14px;color:#64748b;margin-bottom:14px;">Your personal information page.</p>
+    <ul class="guide-list">
+      <li>View your name, email, department, job title, location, and phone number.</li>
+      <li>Click the pencil icon next to your <strong>phone number</strong> or <strong>location</strong> to update them yourself.</li>
+      <li>Upload or change your <strong>profile photo</strong> by clicking the camera icon on your avatar.</li>
+      <li>View your <strong>education history</strong> — the degrees and institutions you entered during onboarding.</li>
+      <li>View your <strong>employment history</strong> — previous jobs you listed during onboarding.</li>
+      <li><strong>Download a PDF</strong> of your full profile — useful for personal records.</li>
+    </ul>
+  </div>
+
+  <div class="section" id="onboarding">
+    <h2 class="section-title">📋 Onboarding (First-Time Setup)</h2>
+    <p style="font-size:14px;color:#334155;margin-bottom:16px;">When you log in for the very first time, you may see an onboarding form before you can access any other page. This form collects your personal information for HR records.</p>
+    <p style="font-size:14px;color:#475569;margin-bottom:10px;">The form asks for:</p>
+    <ul class="guide-list">
+      <li>Your phone number and address.</li>
+      <li>Personal details: date of birth, gender, marital status, emergency contact.</li>
+      <li>Education history: your degrees and the institutions you attended.</li>
+      <li>Employment history: your previous jobs.</li>
+      <li>Personal background questions (standard HR compliance questions).</li>
+      <li>Documents to upload — your ID (CNIC), certificates, and a profile photo.</li>
+    </ul>
+    <div class="callout callout-info" style="margin-top:16px;">
+      <strong>If you get stuck:</strong> If you close the browser and come back later, the system will bring you right back to the onboarding form so you can pick up where you left off.
+    </div>
+  </div>
+
+  <!-- Leave Bank -->
+  <div class="section" id="leave-bank">
+    <h2 class="section-title">🏦 Understanding Your Leave Bank</h2>
+    <p style="font-size:14.5px;color:#475569;margin-bottom:20px;">This section explains how your leave balance actually works, in plain English.</p>
+
+    <div class="leave-concept">
+      <div class="lc-title">What is the leave bank?</div>
+      <p>Think of your leave bank like a bank account for time off. When you join the company, your organization gives you a certain number of days each year — for example, 21 days of Annual Leave and 10 days of Sick Leave. Each time you apply for and get approved leave, the days are taken out of your bank.</p>
+    </div>
+
+    <div class="leave-concept">
+      <div class="lc-title">How sick leave and annual leave are connected</div>
+      <p>Your organization may set up leave policies in a waterfall order. This means if you pick "Sick Leave" but your sick leave balance is empty, the system automatically draws from the next policy in line (often a "Casual Leave" fallback). This is done so that small everyday needs don't leave you stuck with zero options.</p>
+    </div>
+
+    <div class="leave-concept">
+      <div class="lc-title">What happens when you run out</div>
+      <p>If you apply for more days than you have left in all your pooled leave types combined, the extra days are automatically flagged as <strong>unpaid leave</strong>. The system will warn you before you submit, showing exactly how many days will be unpaid. If HR approves the request, those unpaid days may be reflected as a deduction in your next payslip.</p>
+    </div>
+
+    <div class="leave-concept">
+      <div class="lc-title">What is maternity and paternity leave?</div>
+      <p>Maternity leave (for mothers) and paternity leave (for fathers) are kept completely separate from your regular leave bank. They do not connect to your annual or sick leave at all. If you run out of maternity/paternity days, the extra days become unpaid — there is no overflow into other leave types for this category.</p>
+    </div>
+
+    <div class="callout callout-warn">
+      <strong>What does "unpaid leave" mean for your pay?</strong> Unpaid leave means those specific days will not be paid. Your payroll for that period may show a deduction equal to those days. The amber warning banner on your dashboard is just a heads-up — not a penalty. It's there so nothing surprises you on payday.
+    </div>
+  </div>
+
+  <!-- FAQ -->
+  <div class="section" id="faq">
+    <h2 class="section-title">❓ Common Questions</h2>
+
+    <div class="faq-item">
+      <div class="faq-q">Why can't I clock in?</div>
+      <div class="faq-a">A few possible reasons: you may already be clocked in from an earlier session, or your account may not have the Employee role set up correctly. If you see no Clock In button on your dashboard, contact your HR Manager to check your account.</div>
+    </div>
+
+    <div class="faq-item">
+      <div class="faq-q">What does LATE mean on my attendance?</div>
+      <div class="faq-a">It means you clocked in after the grace period for your shift. For example, if your shift starts at 9:00 AM and your company allows 10 minutes of grace, clocking in at 9:15 AM marks you as Late. If you think it's wrong, ask your HR Manager to review the record.</div>
+    </div>
+
+    <div class="faq-item">
+      <div class="faq-q">I forgot to clock out — what happens?</div>
+      <div class="faq-a">If you forget to clock out, the system will try to automatically close your session around the end of your shift. If it can't determine when to close it, HR can manually correct the record. Your attendance for that day may show as incomplete until it's fixed, but it won't automatically mark you as absent.</div>
+    </div>
+
+    <div class="faq-item">
+      <div class="faq-q">Why does my leave show 0 days remaining?</div>
+      <div class="faq-a">Either you've used all your leave for the current period, or your HR Manager hasn't yet set up your leave balance for this year. Contact your HR Manager if you think the balance is wrong.</div>
+    </div>
+
+    <div class="faq-item">
+      <div class="faq-q">I submitted a leave request. When will I hear back?</div>
+      <div class="faq-a">Your HR Manager reviews requests and can approve or reject them at any time. You'll see the status update in your My Leave page — it will change from "Pending" to "Approved" or "Rejected." There's no automatic notification, so check the page if you're waiting.</div>
+    </div>
+
+    <div class="faq-item">
+      <div class="faq-q">My leave was rejected. Do I get my days back?</div>
+      <div class="faq-a">Yes, automatically. When HR rejects a leave request, the system immediately restores those days to your leave balance. You can submit a new request for different dates right away.</div>
+    </div>
+
+    <div class="faq-item">
+      <div class="faq-q">What is a half day?</div>
+      <div class="faq-a">A half day is recorded when you worked, but for fewer hours than your company's full-day threshold. For example, if the threshold is 4 hours and you only worked 3, the system may record it as a half day. This threshold is set by your shift policy.</div>
+    </div>
+
+    <div class="faq-item">
+      <div class="faq-q">Why is my leave marked as "unpaid" even though I applied for sick leave?</div>
+      <div class="faq-a">This happens when your sick leave balance was already empty (or too low to cover all the days you requested). The system drew from your other leave balances, and when those ran out too, the remaining days were marked as unpaid. The warning message shown when you applied for leave would have told you this before you submitted.</div>
+    </div>
+
+    <div class="faq-item">
+      <div class="faq-q">Can I apply for leave on dates that have already passed?</div>
+      <div class="faq-a">No. The leave request form only accepts today's date or future dates. If you need to record leave that already happened, ask your HR Manager to add it on your behalf.</div>
+    </div>
+
+    <div class="faq-item">
+      <div class="faq-q">I finished onboarding but it's sending me back to the onboarding page again. What do I do?</div>
+      <div class="faq-a">This sometimes happens if your submission didn't complete fully. Try logging out and logging back in. If the issue continues, contact your HR Manager — they can check your account status and reset the onboarding flag if needed.</div>
+    </div>
+  </div>
+
+  <footer>
+    <p>TeamOps HRMS &mdash; User Guide &mdash; For internal use</p>
+  </footer>
+
+</div>
+</body>
+</html>

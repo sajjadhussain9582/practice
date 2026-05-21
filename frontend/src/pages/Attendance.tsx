@@ -556,7 +556,7 @@ export default function Attendance() {
                     onClick={() => toggleEmployee(group.employeeId)}
                     className="w-full flex items-center gap-4 px-5 py-4 hover:bg-slate-50 transition-colors text-left"
                   >
-                    <Avatar initials={group.initials} name={group.employeeName} />
+                    <Avatar initials={group.initials} name={""} />
                     <div className="flex-1 min-w-0">
                       <div className="font-medium text-slate-800 text-sm">
                         {group.employeeName}

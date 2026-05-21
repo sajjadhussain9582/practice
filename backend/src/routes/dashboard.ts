@@ -11,6 +11,14 @@ router.use((_req, res, next) => {
   next();
 });
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const db = prisma as any;
+
+function isSeparate(name: string): boolean {
+  const l = name.toLowerCase();
+  return l.includes('maternity') || l.includes('paternity');
+}
+
 // ─── Super Admin / HR Admin dashboard stats ───────────────────────────────────
 router.get('/stats', requireRole('HR_ADMIN', 'SUPER_ADMIN'), async (req, res) => {
   if (req.user.role === 'SUPER_ADMIN') {
@@ -161,7 +169,7 @@ router.get('/my-stats', requireRole('EMPLOYEE'), async (req, res) => {
   const tz = shiftPolicy?.timezone ?? 'UTC';
   const todayStart = localDayStart(logicalDateKey(new Date(), tz), tz);
 
-  const [openSession, todayCompleted, leaveBalance, pendingLeaves, latestPayroll] = await Promise.all([
+  const [openSession, todayCompleted, leaveData, pendingLeaves, latestPayroll] = await Promise.all([
     // Open session: clocked in but not yet out — timezone-independent, most reliable
     prisma.attendanceRecord.findFirst({
       where: { orgId, employeeId, clockIn: { not: null }, clockOut: null },
@@ -172,7 +180,38 @@ router.get('/my-stats', requireRole('EMPLOYEE'), async (req, res) => {
       where: { orgId, employeeId, date: todayStart },
       orderBy: { clockIn: 'desc' },
     }),
-    prisma.leaveBalance.findUnique({ where: { employeeId } }),
+    (async () => {
+      const allPolicies: Array<{
+        id: string; name: string; totalDays: number; isCasualFallback: boolean; sortOrder: number;
+      }> = await db.orgLeavePolicy.findMany({
+        where: { orgId },
+        orderBy: { sortOrder: 'asc' },
+      });
+
+      const employeeBalances: Array<{ policyId: string; used: number; total: number }> =
+        await db.employeeLeaveBalance.findMany({ where: { orgId, employeeId } });
+
+      const balanceByPolicyId = new Map(employeeBalances.map((b) => [b.policyId, b]));
+
+      const toEntry = (p: (typeof allPolicies)[0]) => {
+        const b = balanceByPolicyId.get(p.id);
+        const total = b ? b.total : p.totalDays;
+        const used = b ? b.used : 0;
+        return { policyId: p.id, name: p.name, total, used, remaining: total - used };
+      };
+
+      const pooled = allPolicies.filter((p) => !isSeparate(p.name)).map(toEntry);
+      const separate = allPolicies.filter((p) => isSeparate(p.name)).map(toEntry);
+      const totalPool = pooled.reduce((sum, p) => sum + Math.max(0, p.remaining), 0);
+
+      const unpaidRequests: Array<{ days: number }> = await db.leaveRequest.findMany({
+        where: { orgId, employeeId, isUnpaid: true, status: 'APPROVED' },
+        select: { days: true },
+      });
+      const unpaidDays = unpaidRequests.reduce((sum, r) => sum + r.days, 0);
+
+      return { pooled, totalPool, separate, unpaidDays };
+    })(),
     prisma.leaveRequest.count({ where: { orgId, employeeId, status: 'PENDING' } }),
     prisma.payrollRecord.findFirst({
       where: { orgId, employeeId, status: 'PROCESSED' },
@@ -182,7 +221,7 @@ router.get('/my-stats', requireRole('EMPLOYEE'), async (req, res) => {
 
   res.json({
     todayRecord: openSession ?? todayCompleted ?? null,
-    leaveBalance,
+    leaveBalance: leaveData,
     pendingLeaves,
     latestPayroll,
   });

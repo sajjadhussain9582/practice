@@ -51,7 +51,6 @@ export default function EmpLeave() {
   const [showModal, setShowModal] = useState(false);
   const [form, setForm] = useState({ policyId: "", startDate: "", endDate: "", reason: "" });
   const [submitting, setSubmitting] = useState(false);
-  const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isClockedInToday, setIsClockedInToday] = useState(false);
   const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
@@ -186,11 +185,10 @@ export default function EmpLeave() {
       }
       await load();
       setShowModal(false);
-      setSubmitted(true);
+      toast("Leave request submitted! Awaiting approval.", "success");
       setForm((prev) => ({ ...prev, policyId: prev.policyId, startDate: "", endDate: "", reason: "" }));
       setAttachmentFile(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
-      setTimeout(() => setSubmitted(false), 3000);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Submit failed");
     } finally {
@@ -213,6 +211,13 @@ export default function EmpLeave() {
       ]
     : [];
 
+  const selectedPolicy = policyOptions.find((p) => p.policyId === form.policyId);
+  const requestedDays =
+    form.startDate && form.endDate ? calcDays(form.startDate, form.endDate) : 0;
+  const policyRemaining = selectedPolicy ? Math.max(0, selectedPolicy.remaining ?? 0) : 0;
+  const willBeUnpaidDays =
+    requestedDays > 0 && selectedPolicy ? Math.max(0, requestedDays - policyRemaining) : 0;
+
   return (
     <PageWrapper>
       <PageHeader title="My Leave" subtitle="Apply for leave and track your balances">
@@ -229,13 +234,6 @@ export default function EmpLeave() {
       {error && (
         <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
           {error}
-        </div>
-      )}
-
-      {submitted && (
-        <div className="mb-4 flex items-center gap-2 bg-emerald-50 border border-emerald-200 text-emerald-700 text-sm px-4 py-3 rounded-lg">
-          <CalendarDays size={15} />
-          Leave request submitted successfully! Awaiting approval.
         </div>
       )}
 
@@ -416,9 +414,21 @@ export default function EmpLeave() {
           </div>
 
           {form.startDate && form.endDate && (
-            <p className="text-teal-600 text-xs font-medium">
-              Duration: {calcDays(form.startDate, form.endDate)} day(s)
-            </p>
+            <div className="space-y-2">
+              <p className={`text-xs font-medium ${willBeUnpaidDays > 0 ? "text-amber-600" : "text-teal-600"}`}>
+                Duration: {calcDays(form.startDate, form.endDate)} day(s)
+              </p>
+              {willBeUnpaidDays > 0 && (
+                <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2">
+                  <AlertTriangle size={14} className="mt-0.5 shrink-0 text-amber-500" />
+                  <p className="text-xs text-amber-800">
+                    {policyRemaining === 0
+                      ? `All ${requestedDays} day${requestedDays !== 1 ? "s" : ""} requested will be unpaid.`
+                      : `You have ${policyRemaining} day${policyRemaining !== 1 ? "s" : ""} remaining — ${willBeUnpaidDays} of ${requestedDays} days requested will be unpaid.`}
+                  </p>
+                </div>
+              )}
+            </div>
           )}
 
           <div>
